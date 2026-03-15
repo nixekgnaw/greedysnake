@@ -4,7 +4,7 @@ A minimalist snake game with Monument Valley-inspired aesthetics, smooth animati
 
 ## Play Online
 
-**https://www.kfishpond.cn/greedysnake/**
+**https://nixekgnaw.github.io/greedysnake/**
 
 Open the link in any modern browser (desktop or mobile) and start playing immediately.
 
