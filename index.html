@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Greedy Snake</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+
+    <div id="hud">
+      <span id="score-display">Score: 0</span>
+      <span id="high-score-display">Best: 0</span>
+    </div>
+
+    <div id="overlay" class="overlay">
+      <div id="overlay-content">
+        <h1 id="overlay-title">Greedy Snake</h1>
+        <p id="overlay-message">Press Space or Tap to Start</p>
+        <p id="overlay-score" class="hidden"></p>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
