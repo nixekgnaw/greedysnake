@@ -52,11 +52,9 @@
         effectTimer: 0,
       },
       particles: [],
-      deathAnim: null,
       tickInterval: Config.BASE_TICK_MS,
       tickAccumulator: 0,
       muted: localStorage.getItem('snakeMuted') === 'true',
-      foodPulse: 0,
       time: 0,
     };
   }
@@ -213,17 +211,17 @@
       }
     },
 
-    _osc(type, freq, start, end, gainVal, dur) {
+    _osc(type, freq, freqEnd, gainVal, dur, startTime) {
       const o = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       o.type = type;
-      o.frequency.setValueAtTime(freq, start);
-      if (end !== freq) o.frequency.linearRampToValueAtTime(end, start + dur);
-      g.gain.setValueAtTime(gainVal, start);
-      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      o.frequency.setValueAtTime(freq, startTime);
+      if (freqEnd !== freq) o.frequency.linearRampToValueAtTime(freqEnd, startTime + dur);
+      g.gain.setValueAtTime(gainVal, startTime);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
       o.connect(g).connect(this.ctx.destination);
-      o.start(start);
-      o.stop(start + dur);
+      o.start(startTime);
+      o.stop(startTime + dur);
     },
 
     _eat(t) {
@@ -266,6 +264,7 @@
       notes.forEach((f, i) => {
         this._osc('sine', f, f, 0.1, 0.2, t + i * 0.12);
       });
+      // params: type, freq, freqEnd, gainVal, dur, startTime
     },
   };
 
@@ -503,15 +502,19 @@
   function spawnFood() {
     const occupied = new Set(state.snake.segments.map(s => s.x + ',' + s.y));
     if (state.powerUp.position) occupied.add(state.powerUp.position.x + ',' + state.powerUp.position.y);
+    const totalCells = Config.GRID_COLS * Config.GRID_ROWS;
+    if (occupied.size >= totalCells) return; // Grid is full
     let pos;
+    let tries = 0;
     do {
       pos = {
         x: Math.floor(Math.random() * Config.GRID_COLS),
         y: Math.floor(Math.random() * Config.GRID_ROWS),
       };
-    } while (occupied.has(pos.x + ',' + pos.y));
+      tries++;
+    } while (occupied.has(pos.x + ',' + pos.y) && tries < 100);
+    if (tries >= 100) return;
     state.food.position = pos;
-    state.foodPulse = 1;
   }
 
   function maybeSpawnPowerUp() {
