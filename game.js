@@ -1,0 +1,726 @@
+(function () {
+  'use strict';
+
+  // ============================================================
+  // Config
+  // ============================================================
+  const Config = {
+    GRID_COLS: 20,
+    GRID_ROWS: 20,
+    BASE_TICK_MS: 150,
+    MIN_TICK_MS: 80,
+    SPEED_INCREASE_INTERVAL: 5,
+    SPEED_INCREASE_MS: 5,
+    POWERUP_SPAWN_CHANCE: 0.15,
+    POWERUP_DESPAWN_MIN: 5000,
+    POWERUP_DESPAWN_MAX: 8000,
+    POWERUP_EFFECT_MS: 8000,
+    PARTICLE_MAX: 100,
+    COLORS: {
+      background: '#F5F0EB',
+      snake: { head: '#D4A0A0', body: '#E8C4C4', glow: '#FFD700' },
+      food: '#7EC8C8',
+      powerUp: '#F0C674',
+      particles: '#B8A9C9',
+      text: '#6B5B73',
+      overlay: 'rgba(245, 240, 235, 0.85)',
+      grid: 'rgba(200, 190, 180, 0.15)',
+    },
+  };
+
+  // ============================================================
+  // State
+  // ============================================================
+  function createInitialState() {
+    const cx = Math.floor(Config.GRID_COLS / 2);
+    const cy = Math.floor(Config.GRID_ROWS / 2);
+    return {
+      phase: 'start',
+      score: 0,
+      highScore: parseInt(localStorage.getItem('snakeHighScore') || '0', 10),
+      snake: {
+        segments: [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }],
+        direction: { x: 1, y: 0 },
+        prevSegments: [],
+        interpolation: 0,
+      },
+      food: { position: null },
+      powerUp: {
+        position: null,
+        despawnTimer: 0,
+        active: false,
+        effectTimer: 0,
+      },
+      particles: [],
+      tickInterval: Config.BASE_TICK_MS,
+      tickAccumulator: 0,
+      muted: localStorage.getItem('snakeMuted') === 'true',
+      time: 0,
+    };
+  }
+
+  let state = createInitialState();
+
+  // ============================================================
+  // DOM References
+  // ============================================================
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayMessage = document.getElementById('overlay-message');
+  const overlayScore = document.getElementById('overlay-score');
+  const scoreDisplay = document.getElementById('score-display');
+  const highScoreDisplay = document.getElementById('high-score-display');
+
+  let cellSize = 0;
+  let canvasLogicalSize = 0;
+
+  function resizeCanvas() {
+    const container = document.getElementById('game-container');
+    const size = container.clientWidth;
+    canvasLogicalSize = size;
+    canvas.width = size * window.devicePixelRatio;
+    canvas.height = size * window.devicePixelRatio;
+    ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+    cellSize = size / Config.GRID_COLS;
+  }
+
+  // ============================================================
+  // Input
+  // ============================================================
+  const Input = {
+    directionQueue: [],
+    touchStartX: 0,
+    touchStartY: 0,
+
+    init() {
+      document.addEventListener('keydown', (e) => this.handleKey(e));
+      canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e), { passive: false });
+      canvas.addEventListener('touchend', (e) => this.handleTouchEnd(e), { passive: false });
+    },
+
+    handleTouchStart(e) {
+      e.preventDefault();
+      if (state.phase === 'start' || state.phase === 'gameover') {
+        startGame();
+        return;
+      }
+      const touch = e.touches[0];
+      this.touchStartX = touch.clientX;
+      this.touchStartY = touch.clientY;
+    },
+
+    handleTouchEnd(e) {
+      e.preventDefault();
+      if (state.phase !== 'playing') return;
+      const touch = e.changedTouches[0];
+      const dx = touch.clientX - this.touchStartX;
+      const dy = touch.clientY - this.touchStartY;
+      const threshold = 20;
+      if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
+
+      let dir;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        dir = dx > 0 ? { x: 1, y: 0 } : { x: -1, y: 0 };
+      } else {
+        dir = dy > 0 ? { x: 0, y: 1 } : { x: 0, y: -1 };
+      }
+      this.queueDirection(dir);
+    },
+
+    handleKey(e) {
+      const key = e.key;
+
+      if (key === ' ' || key === 'Enter') {
+        e.preventDefault();
+        if (state.phase === 'start' || state.phase === 'gameover') {
+          startGame();
+          return;
+        }
+      }
+
+      if (key === 'Escape' || key === 'p' || key === 'P') {
+        if (state.phase === 'playing') {
+          state.phase = 'paused';
+          showOverlay('Paused', 'Press Esc or P to Resume');
+          return;
+        } else if (state.phase === 'paused') {
+          state.phase = 'playing';
+          hideOverlay();
+          return;
+        }
+      }
+
+      if (key === 'm' || key === 'M') {
+        state.muted = !state.muted;
+        localStorage.setItem('snakeMuted', String(state.muted));
+        return;
+      }
+
+      if (state.phase !== 'playing') return;
+      const dirMap = {
+        ArrowUp: { x: 0, y: -1 }, w: { x: 0, y: -1 }, W: { x: 0, y: -1 },
+        ArrowDown: { x: 0, y: 1 }, s: { x: 0, y: 1 }, S: { x: 0, y: 1 },
+        ArrowLeft: { x: -1, y: 0 }, a: { x: -1, y: 0 }, A: { x: -1, y: 0 },
+        ArrowRight: { x: 1, y: 0 }, d: { x: 1, y: 0 }, D: { x: 1, y: 0 },
+      };
+      const dir = dirMap[key];
+      if (!dir) return;
+      e.preventDefault();
+      this.queueDirection(dir);
+    },
+
+    queueDirection(dir) {
+      const last = this.directionQueue.length > 0
+        ? this.directionQueue[this.directionQueue.length - 1]
+        : state.snake.direction;
+      if (dir.x + last.x === 0 && dir.y + last.y === 0) return;
+      if (dir.x === last.x && dir.y === last.y) return;
+      if (this.directionQueue.length < 3) {
+        this.directionQueue.push(dir);
+      }
+    },
+  };
+
+  // ============================================================
+  // SoundFX — Web Audio API
+  // ============================================================
+  const SoundFX = {
+    ctx: null,
+
+    init() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    },
+
+    resume() {
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    },
+
+    play(name) {
+      if (state.muted || !this.ctx) return;
+      this.resume();
+      const t = this.ctx.currentTime;
+      switch (name) {
+        case 'eat': this._eat(t); break;
+        case 'powerup': this._powerup(t); break;
+        case 'death': this._death(t); break;
+        case 'tick': this._tick(t); break;
+        case 'start': this._start(t); break;
+      }
+    },
+
+    _osc(type, freq, freqEnd, gainVal, dur, startTime) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, startTime);
+      if (freqEnd !== freq) o.frequency.linearRampToValueAtTime(freqEnd, startTime + dur);
+      g.gain.setValueAtTime(gainVal, startTime);
+      g.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+      o.connect(g).connect(this.ctx.destination);
+      o.start(startTime);
+      o.stop(startTime + dur);
+    },
+
+    _eat(t) {
+      this._osc('sine', 400, 800, 0.15, 0.08, t);
+    },
+
+    _powerup(t) {
+      this._osc('sine', 500, 900, 0.12, 0.15, t);
+      this._osc('triangle', 700, 1100, 0.08, 0.2, t);
+    },
+
+    _death(t) {
+      const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.3, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      const src = this.ctx.createBufferSource();
+      const g = this.ctx.createGain();
+      src.buffer = buf;
+      g.gain.setValueAtTime(0.15, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      src.connect(g).connect(this.ctx.destination);
+      src.start(t);
+    },
+
+    _tick(t) {
+      const buf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.015, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.3;
+      const src = this.ctx.createBufferSource();
+      const g = this.ctx.createGain();
+      src.buffer = buf;
+      g.gain.setValueAtTime(0.06, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
+      src.connect(g).connect(this.ctx.destination);
+      src.start(t);
+    },
+
+    _start(t) {
+      const notes = [523, 659, 784]; // C5 E5 G5
+      notes.forEach((f, i) => {
+        this._osc('sine', f, f, 0.1, 0.2, t + i * 0.12);
+      });
+      // params: type, freq, freqEnd, gainVal, dur, startTime
+    },
+  };
+
+  // ============================================================
+  // Particles
+  // ============================================================
+  function spawnParticles(px, py, color, count, speedMul) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = (0.5 + Math.random() * 1.5) * (speedMul || 1);
+      state.particles.push({
+        x: px, y: py,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: 0.015 + Math.random() * 0.02,
+        color: color,
+        size: 2 + Math.random() * 3,
+      });
+    }
+    if (state.particles.length > Config.PARTICLE_MAX) {
+      state.particles.splice(0, state.particles.length - Config.PARTICLE_MAX);
+    }
+  }
+
+  function updateParticles() {
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.98;
+      p.vy *= 0.98;
+      p.life -= p.decay;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+  }
+
+  // ============================================================
+  // Renderer
+  // ============================================================
+  const Renderer = {
+    drawBackground() {
+      ctx.fillStyle = Config.COLORS.background;
+      ctx.fillRect(0, 0, canvasLogicalSize, canvasLogicalSize);
+    },
+
+    drawGrid() {
+      ctx.strokeStyle = Config.COLORS.grid;
+      ctx.lineWidth = 0.5;
+      for (let i = 1; i < Config.GRID_COLS; i++) {
+        const pos = i * cellSize;
+        ctx.beginPath();
+        ctx.moveTo(pos, 0);
+        ctx.lineTo(pos, canvasLogicalSize);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, pos);
+        ctx.lineTo(canvasLogicalSize, pos);
+        ctx.stroke();
+      }
+    },
+
+    getInterpolatedPos(curr, prev, t) {
+      if (!prev) return { x: curr.x * cellSize, y: curr.y * cellSize };
+      let dx = curr.x - prev.x;
+      let dy = curr.y - prev.y;
+      // Handle wrapping — if jump > 1 cell, don't interpolate
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        return { x: curr.x * cellSize, y: curr.y * cellSize };
+      }
+      return {
+        x: (prev.x + dx * t) * cellSize,
+        y: (prev.y + dy * t) * cellSize,
+      };
+    },
+
+    drawSnake() {
+      const { segments, prevSegments, interpolation } = state.snake;
+      const t = state.phase === 'playing' ? interpolation : 1;
+      const len = segments.length;
+
+      for (let i = len - 1; i >= 0; i--) {
+        const prev = prevSegments[i];
+        const pos = this.getInterpolatedPos(segments[i], prev, t);
+        const ratio = i / Math.max(len - 1, 1);
+
+        // Gradient from head to tail
+        const r = lerp(212, 232, ratio);
+        const g = lerp(160, 196, ratio);
+        const b = lerp(160, 196, ratio);
+        ctx.fillStyle = 'rgb(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ')';
+        ctx.globalAlpha = 1 - ratio * 0.25;
+
+        // Power-up glow
+        if (state.powerUp.active && i % 2 === 0) {
+          ctx.shadowColor = Config.COLORS.snake.glow;
+          ctx.shadowBlur = 6 + Math.sin(state.time * 6) * 3;
+        }
+
+        const pad = 1;
+        const radius = cellSize * 0.15;
+        this.roundRect(pos.x + pad, pos.y + pad, cellSize - pad * 2, cellSize - pad * 2, radius);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+      ctx.globalAlpha = 1;
+    },
+
+    roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    },
+
+    drawFood() {
+      if (!state.food.position) return;
+      const { x, y } = state.food.position;
+      const cx = x * cellSize + cellSize / 2;
+      const cy = y * cellSize + cellSize / 2;
+      const pulse = 1 + Math.sin(state.time * 4) * 0.08;
+      const r = cellSize * 0.35 * pulse;
+
+      // Soft glow
+      ctx.shadowColor = Config.COLORS.food;
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = Config.COLORS.food;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    },
+
+    drawPowerUp() {
+      const pu = state.powerUp;
+      if (!pu.position) return;
+      const { x, y } = pu.position;
+      const cx = x * cellSize + cellSize / 2;
+      const cy = y * cellSize + cellSize / 2;
+      const pulse = 1 + Math.sin(state.time * 5) * 0.15;
+      const r = cellSize * 0.38 * pulse;
+
+      // Glow
+      ctx.shadowColor = Config.COLORS.powerUp;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = Config.COLORS.powerUp;
+
+      // Star shape
+      this.drawStar(cx, cy, r * 0.5, r, 5);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    },
+
+    drawStar(cx, cy, innerR, outerR, points) {
+      ctx.beginPath();
+      for (let i = 0; i < points * 2; i++) {
+        const angle = (i * Math.PI) / points - Math.PI / 2;
+        const r = i % 2 === 0 ? outerR : innerR;
+        const px = cx + Math.cos(angle) * r;
+        const py = cy + Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    },
+
+    drawParticles() {
+      for (const p of state.particles) {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+
+    drawPowerUpTimer() {
+      if (!state.powerUp.active) return;
+      const remaining = state.powerUp.effectTimer / Config.POWERUP_EFFECT_MS;
+      const barW = canvasLogicalSize * 0.3;
+      const barH = 4;
+      const bx = (canvasLogicalSize - barW) / 2;
+      const by = 8;
+
+      ctx.fillStyle = 'rgba(200, 190, 180, 0.3)';
+      ctx.fillRect(bx, by, barW, barH);
+      ctx.fillStyle = Config.COLORS.powerUp;
+      ctx.fillRect(bx, by, barW * remaining, barH);
+
+      ctx.fillStyle = Config.COLORS.text;
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('x2', canvasLogicalSize / 2, by + barH + 14);
+    },
+
+    drawMuteIndicator() {
+      if (!state.muted) return;
+      ctx.fillStyle = Config.COLORS.text;
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('MUTE', canvasLogicalSize - 8, canvasLogicalSize - 8);
+    },
+
+    drawHUD() {
+      scoreDisplay.textContent = 'Score: ' + state.score;
+      highScoreDisplay.textContent = 'Best: ' + state.highScore;
+    },
+
+    render() {
+      this.drawBackground();
+      this.drawGrid();
+      this.drawFood();
+      this.drawPowerUp();
+      this.drawSnake();
+      this.drawParticles();
+      this.drawPowerUpTimer();
+      this.drawMuteIndicator();
+      this.drawHUD();
+    },
+  };
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  // ============================================================
+  // Game Logic
+  // ============================================================
+  function spawnFood() {
+    const occupied = new Set(state.snake.segments.map(s => s.x + ',' + s.y));
+    if (state.powerUp.position) occupied.add(state.powerUp.position.x + ',' + state.powerUp.position.y);
+    const totalCells = Config.GRID_COLS * Config.GRID_ROWS;
+    if (occupied.size >= totalCells) return; // Grid is full
+    let pos;
+    let tries = 0;
+    do {
+      pos = {
+        x: Math.floor(Math.random() * Config.GRID_COLS),
+        y: Math.floor(Math.random() * Config.GRID_ROWS),
+      };
+      tries++;
+    } while (occupied.has(pos.x + ',' + pos.y) && tries < 100);
+    if (tries >= 100) return;
+    state.food.position = pos;
+  }
+
+  function maybeSpawnPowerUp() {
+    if (state.powerUp.position || state.powerUp.active) return;
+    if (Math.random() > Config.POWERUP_SPAWN_CHANCE) return;
+    const occupied = new Set(state.snake.segments.map(s => s.x + ',' + s.y));
+    if (state.food.position) occupied.add(state.food.position.x + ',' + state.food.position.y);
+    let pos;
+    let tries = 0;
+    do {
+      pos = {
+        x: Math.floor(Math.random() * Config.GRID_COLS),
+        y: Math.floor(Math.random() * Config.GRID_ROWS),
+      };
+      tries++;
+    } while (occupied.has(pos.x + ',' + pos.y) && tries < 50);
+    if (tries >= 50) return;
+    state.powerUp.position = pos;
+    state.powerUp.despawnTimer = Config.POWERUP_DESPAWN_MIN +
+      Math.random() * (Config.POWERUP_DESPAWN_MAX - Config.POWERUP_DESPAWN_MIN);
+  }
+
+  function startGame() {
+    state = createInitialState();
+    spawnFood();
+    state.phase = 'playing';
+    hideOverlay();
+    SoundFX.play('start');
+  }
+
+  function gameOver() {
+    state.phase = 'gameover';
+    if (state.score > state.highScore) {
+      state.highScore = state.score;
+      localStorage.setItem('snakeHighScore', String(state.highScore));
+    }
+
+    // Death particles — scatter each segment
+    const segs = state.snake.segments;
+    for (let i = 0; i < segs.length; i++) {
+      const px = segs[i].x * cellSize + cellSize / 2;
+      const py = segs[i].y * cellSize + cellSize / 2;
+      const ratio = i / Math.max(segs.length - 1, 1);
+      const r = Math.round(lerp(212, 232, ratio));
+      const g = Math.round(lerp(160, 196, ratio));
+      const b = Math.round(lerp(160, 196, ratio));
+      spawnParticles(px, py, 'rgb(' + r + ',' + g + ',' + b + ')', 4, 1.5);
+    }
+
+    SoundFX.play('death');
+    showOverlay('Game Over', 'Press Space or Tap to Restart');
+    overlayScore.classList.remove('hidden');
+    overlayScore.innerHTML =
+      '<span class="score-line">Score: ' + state.score + '</span><br>' +
+      '<span class="score-line">Best: ' + state.highScore + '</span>';
+  }
+
+  function gameTick() {
+    const snake = state.snake;
+
+    // Apply next direction from queue
+    if (Input.directionQueue.length > 0) {
+      const next = Input.directionQueue.shift();
+      if (!(next.x + snake.direction.x === 0 && next.y + snake.direction.y === 0)) {
+        snake.direction = next;
+        SoundFX.play('tick');
+      }
+    }
+
+    // Save previous positions for interpolation
+    snake.prevSegments = snake.segments.map(s => ({ x: s.x, y: s.y }));
+
+    // Move head
+    const head = snake.segments[0];
+    const newHead = {
+      x: (head.x + snake.direction.x + Config.GRID_COLS) % Config.GRID_COLS,
+      y: (head.y + snake.direction.y + Config.GRID_ROWS) % Config.GRID_ROWS,
+    };
+
+    // Self-collision check
+    for (let i = 0; i < snake.segments.length; i++) {
+      if (snake.segments[i].x === newHead.x && snake.segments[i].y === newHead.y) {
+        gameOver();
+        return;
+      }
+    }
+
+    snake.segments.unshift(newHead);
+
+    // Food collision
+    if (state.food.position && newHead.x === state.food.position.x && newHead.y === state.food.position.y) {
+      const points = state.powerUp.active ? 2 : 1;
+      state.score += points;
+
+      // Eat particles
+      const fx = state.food.position.x * cellSize + cellSize / 2;
+      const fy = state.food.position.y * cellSize + cellSize / 2;
+      spawnParticles(fx, fy, Config.COLORS.food, 10, 1);
+
+      SoundFX.play('eat');
+      spawnFood();
+      maybeSpawnPowerUp();
+
+      // Speed progression
+      const speedLevel = Math.floor(state.score / Config.SPEED_INCREASE_INTERVAL);
+      state.tickInterval = Math.max(
+        Config.MIN_TICK_MS,
+        Config.BASE_TICK_MS - speedLevel * Config.SPEED_INCREASE_MS
+      );
+    } else {
+      snake.segments.pop();
+    }
+
+    // Power-up collision
+    if (state.powerUp.position && newHead.x === state.powerUp.position.x && newHead.y === state.powerUp.position.y) {
+      const px = state.powerUp.position.x * cellSize + cellSize / 2;
+      const py = state.powerUp.position.y * cellSize + cellSize / 2;
+      spawnParticles(px, py, Config.COLORS.powerUp, 15, 1.2);
+      state.powerUp.position = null;
+      state.powerUp.active = true;
+      state.powerUp.effectTimer = Config.POWERUP_EFFECT_MS;
+      SoundFX.play('powerup');
+    }
+
+    // Reset interpolation
+    snake.interpolation = 0;
+  }
+
+  // ============================================================
+  // Overlay Helpers
+  // ============================================================
+  function showOverlay(title, message) {
+    overlayTitle.textContent = title;
+    overlayMessage.textContent = message;
+    overlayScore.classList.add('hidden');
+    overlay.classList.remove('hidden');
+  }
+
+  function hideOverlay() {
+    overlay.classList.add('hidden');
+  }
+
+  // ============================================================
+  // Main Loop
+  // ============================================================
+  let lastTime = 0;
+
+  function loop(timestamp) {
+    requestAnimationFrame(loop);
+    if (!lastTime) { lastTime = timestamp; return; }
+    const dt = Math.min(timestamp - lastTime, 100); // Cap delta to prevent spiral
+    lastTime = timestamp;
+    state.time += dt / 1000;
+
+    if (state.phase === 'playing') {
+      state.tickAccumulator += dt;
+      while (state.tickAccumulator >= state.tickInterval) {
+        state.tickAccumulator -= state.tickInterval;
+        gameTick();
+        if (state.phase !== 'playing') break;
+      }
+      state.snake.interpolation = state.tickAccumulator / state.tickInterval;
+
+      // Power-up despawn timer
+      if (state.powerUp.position) {
+        state.powerUp.despawnTimer -= dt;
+        if (state.powerUp.despawnTimer <= 0) {
+          state.powerUp.position = null;
+        }
+      }
+
+      // Power-up effect timer
+      if (state.powerUp.active) {
+        state.powerUp.effectTimer -= dt;
+        if (state.powerUp.effectTimer <= 0) {
+          state.powerUp.active = false;
+          state.powerUp.effectTimer = 0;
+        }
+      }
+    }
+
+    updateParticles();
+    Renderer.render();
+  }
+
+  // ============================================================
+  // Init
+  // ============================================================
+  function init() {
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    canvas.addEventListener('click', () => {
+      SoundFX.resume();
+      if (state.phase === 'start' || state.phase === 'gameover') {
+        startGame();
+      }
+    });
+
+    Input.init();
+    SoundFX.init();
+
+    showOverlay('Greedy Snake', 'Press Space or Tap to Start');
+    highScoreDisplay.textContent = 'Best: ' + state.highScore;
+    requestAnimationFrame(loop);
+  }
+
+  init();
+})();
