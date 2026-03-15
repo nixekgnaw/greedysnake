@@ -1,1 +1,53 @@
-# Greedy Snake\n\nA minimalist snake game with Monument Valley aesthetics.
+# Greedy Snake
+
+A minimalist snake game with Monument Valley-inspired aesthetics, smooth animations, and synthesized sound effects. Built with vanilla HTML5 Canvas + JavaScript — zero dependencies.
+
+## Play Online
+
+**https://www.kfishpond.cn/greedysnake/**
+
+Open the link in any modern browser (desktop or mobile) and start playing immediately.
+
+## Controls
+
+| Action | Desktop | Mobile |
+|--------|---------|--------|
+| Move | Arrow keys / WASD | Swipe |
+| Start / Restart | Space / Enter | Tap |
+| Pause | Esc / P | — |
+| Mute | M | — |
+
+## Features
+
+- Borderless wrapping (no walls)
+- Smooth interpolated movement at 60fps
+- Particle effects on eat and death
+- Double-score power-up (gold star)
+- Web Audio API synthesized sound effects
+- Speed progression every 5 points
+- High score saved in localStorage
+- Responsive canvas — works on mobile
+
+## Run Locally
+
+No build tools needed. Just serve the 3 files:
+
+```bash
+# Option 1: Python
+python3 -m http.server 8080
+
+# Option 2: Node
+npx serve .
+
+# Option 3: Just open index.html directly in your browser
+```
+
+Then open `http://localhost:8080` in your browser.
+
+## Tech Stack
+
+- HTML5 Canvas 2D
+- Vanilla JavaScript (ES6+)
+- Web Audio API
+- CSS3
+- No frameworks, no npm, no build step
