@@ -6,7 +6,7 @@ A minimalist snake game with Monument Valley-inspired aesthetics, smooth animati
 
 **https://nixekgnaw.github.io/greedysnake/**
 
-Open the link in any modern browser (desktop or mobile) and start playing immediately.
+Open the link in any modern browser (desktop or mobile) and start playing.
 
 ## Controls
 
