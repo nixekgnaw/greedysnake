@@ -14,7 +14,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 |--------|---------|--------|
 | Move | Arrow keys / WASD | Swipe |
 | Start / Restart | Space / Enter | Tap |
-| Pause | Esc / P | — |
+| Pause / Resume | Esc / P, or the pause button | Pause button, then tap to resume |
 | Mute | M | — |
 
 ## Features
@@ -27,6 +27,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 - Speed progression every 5 points
 - High score saved in localStorage
 - Responsive canvas — works on mobile
+- Pauses automatically when you switch tabs or the window loses focus
 
 ## Run Locally
 
