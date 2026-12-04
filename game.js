@@ -77,8 +77,8 @@
     // Monsters never appear closer than this many cells to the head.
     MONSTER_SAFE_DISTANCE: 7,
     // Every monster can be eaten, and it is worth more than food because it
-    // moves. Prey never attacks. A hunter that moves onto the snake's head hurts
-    // the snake, but the snake eats a hunter when its head moves onto it first.
+    // moves. Prey runs from the snake or ignores it. Hunters come toward the
+    // snake or bounce around, and they are worth the most.
     MONSTERS: {
       jelly: { name: 'Jelly', color: '#8CC9A0', every: 3, prey: true, points: 5, life: 20000, weight: 0.3 },
       nibbler: { name: 'Nibbler', color: '#D9B77E', every: 2, prey: true, points: 8, life: 18000, weight: 0.25 },
@@ -2432,40 +2432,22 @@
     if (index !== -1) state.monsters.splice(index, 1);
   }
 
-  // The snake's head and a monster meet. "snake" means the head moved onto the
-  // monster, and "monster" means the monster moved onto the head. The snake
-  // eats prey either way, and it eats a hunter that it reaches first. A hunter
-  // that reaches the head first hurts the snake, unless the snake is a ghost or
-  // has a shield. Returns false when the game ended.
-  function meetMonster(m, mover) {
+  // The snake's head and a monster meet. The snake always eats the monster,
+  // whichever of them moved. The snake grows by one segment. Returns true so
+  // that the caller can go on with the move.
+  function meetMonster(m) {
     const info = Config.MONSTERS[m.type];
-    if (info.prey || mover === 'snake') {
-      removeMonster(m);
-      addPoints(info.points, m, info.prey ? info.color : Config.COLORS.combo);
-      state.snake.growPending += 1;
-      state.monstersEaten++;
-      burstAt(m, info.color, info.prey ? 14 : 22, info.prey ? 1.3 : 1.8);
-      if (!info.prey) {
-        // Eating a hunter is a big moment, so the board shakes a little.
-        state.shake = Math.max(state.shake, 0.4);
-        burstAt(m, '#FFFFFF', 8, 1.4);
-      }
-      SoundFX.play('gulp');
-      return true;
-    }
-    if (isEffect('ghost')) return true;
-    if (useShield()) {
-      removeMonster(m);
-      burstAt(m, info.color, 14, 1.5);
-      return true;
-    }
-    if (state.mode !== 'endless') {
-      gameOver();
-      return false;
-    }
     removeMonster(m);
-    burstAt(m, info.color, 14, 1.5);
-    cutSnake(Math.max(Config.INITIAL_LENGTH, Math.floor(state.snake.segments.length / 2)), 'rock');
+    addPoints(info.points, m, info.prey ? info.color : Config.COLORS.combo);
+    state.snake.growPending += 1;
+    state.monstersEaten++;
+    burstAt(m, info.color, info.prey ? 14 : 22, info.prey ? 1.3 : 1.8);
+    if (!info.prey) {
+      // Eating a hunter is a big moment, so the board shakes a little.
+      state.shake = Math.max(state.shake, 0.4);
+      burstAt(m, '#FFFFFF', 8, 1.4);
+    }
+    SoundFX.play('gulp');
     return true;
   }
 
@@ -2480,8 +2462,8 @@
       const next = chooseMonsterMove(m);
       if (!next) continue;
       if (next.x === head.x && next.y === head.y) {
-        // A hunter moved onto the head.
-        meetMonster(m, 'monster');
+        // A hunter moved onto the head, and the snake eats it.
+        meetMonster(m);
         continue;
       }
       m.prev = { x: m.x, y: m.y };
@@ -2884,7 +2866,7 @@
 
     // Monster collision. Prey is eaten, and a hunter hurts the snake.
     const monster = state.monsters.find(m => m.x === newHead.x && m.y === newHead.y);
-    if (monster && !meetMonster(monster, 'snake')) return;
+    if (monster && !meetMonster(monster)) return;
 
     // Self-collision check.
     // The tail moves away on this tick unless the snake eats, so the cell the
