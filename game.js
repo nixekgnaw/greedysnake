@@ -11,7 +11,7 @@
     MIN_TICK_MS: 80,
     SPEED_INCREASE_INTERVAL: 5,
     SPEED_INCREASE_MS: 5,
-    POWERUP_SPAWN_CHANCE: 0.15,
+    POWERUP_SPAWN_CHANCE: 0.22,
     POWERUP_DESPAWN_MIN: 5000,
     POWERUP_DESPAWN_MAX: 8000,
     POWERUP_EFFECT_MS: 8000,
@@ -30,11 +30,39 @@
     ROCK_SAFE_DISTANCE: 4,
     // The slow power-up multiplies the tick interval by this factor.
     SLOW_FACTOR: 1.6,
-    // Each power-up type has its own color, timer label and spawn weight.
+    // Each power-up type has its own color, timer label and spawn weight. An
+    // instant power-up acts once when it is picked up and has no timer.
     POWERUPS: {
-      double: { color: '#F0C674', label: 'x2', weight: 0.45 },
-      slow: { color: '#8FB8DE', label: 'SLOW', weight: 0.3 },
-      ghost: { color: '#B8A9C9', label: 'GHOST', weight: 0.25 },
+      double: { color: '#F0C674', label: 'x2', weight: 0.2 },
+      slow: { color: '#8FB8DE', label: 'SLOW', weight: 0.12 },
+      ghost: { color: '#B8A9C9', label: 'GHOST', weight: 0.12 },
+      magnet: { color: '#E07A7A', label: 'MAGNET', weight: 0.14 },
+      freeze: { color: '#7FC4D8', label: 'FREEZE', weight: 0.12 },
+      blast: { color: '#6B5B73', label: 'BLAST', weight: 0.1, instant: true },
+      basket: { color: '#C97BB0', label: 'BERRIES', weight: 0.12, instant: true },
+      trim: { color: '#8DBF7F', label: 'TRIM', weight: 0.08, instant: true },
+    },
+    // Magnet: food and berries within this many cells slide toward the head.
+    MAGNET_RANGE: 6,
+    // Blast: rocks and monsters within this many cells of the head break.
+    BLAST_RANGE: 4,
+    BERRY_COUNT: 5,
+    TRIM_SEGMENTS: 4,
+    // Monsters appear after MONSTER_START foods. At most MONSTER_MAX are on the
+    // board at once, and fewer early in a game.
+    MONSTER_START: 4,
+    MONSTER_MAX: 4,
+    MONSTER_SPAWN_CHANCE: 0.45,
+    // Monsters move on a shared clock. Each kind moves once every "every" steps.
+    MONSTER_STEP_MS: 150,
+    // Monsters never appear closer than this many cells to the head.
+    MONSTER_SAFE_DISTANCE: 7,
+    // Prey monsters can be eaten. Hunters hurt the snake when they touch its head.
+    MONSTERS: {
+      jelly: { name: 'Jelly', color: '#8CC9A0', every: 3, prey: true, points: 3, life: 20000, weight: 0.3 },
+      nibbler: { name: 'Nibbler', color: '#D9B77E', every: 2, prey: true, points: 5, life: 18000, weight: 0.25 },
+      spiker: { name: 'Spiker', color: '#E58C8A', every: 2, prey: false, life: 22000, weight: 0.25 },
+      watcher: { name: 'Watcher', color: '#A38CC9', every: 3, prey: false, life: 15000, weight: 0.2 },
     },
     COLORS: {
       background: '#F5F0EB',
@@ -53,6 +81,8 @@
       shield: '#7FB7A4',
       rival: { head: '#6F9C9E', body: '#A7C7C5', eye: '#3F5A5C' },
       crumb: '#E0B66C',
+      berry: '#C97BB0',
+      ice: 'rgba(168, 216, 234, 0.55)',
       boost: '#E39A7B',
       wall: '#B7A6A2',
       wallShade: '#9E8D89',
@@ -230,6 +260,8 @@
   let selectedMode = localStorage.getItem('snakeMode') === 'endless' ? 'endless' : 'normal';
   // Whether the rival snake joins the game. It is on unless the player turned it off.
   let rivalEnabled = localStorage.getItem('snakeRival') !== 'off';
+  // Whether monsters appear. They are on unless the player turned them off.
+  let monstersEnabled = localStorage.getItem('snakeMonsters') !== 'off';
 
   function loadHighScore(mode) {
     return parseInt(localStorage.getItem(Config.HIGH_SCORE_KEYS[mode]) || '0', 10);
@@ -253,6 +285,8 @@
         direction: { x: 1, y: 0 },
         prevSegments: [],
         interpolation: 0,
+        // Segments still to be added, one per move, after eating a monster.
+        growPending: 0,
       },
       food: { position: null },
       powerUp: {
@@ -271,7 +305,14 @@
       // The rival snake, or null when the rival is turned off.
       rival: rivalEnabled ? createRival() : null,
       rivalsTrapped: 0,
+      // Crumbs from a trapped rival and berries from the berry power-up. Each
+      // crumb has a kind: "crumb" or "berry".
       crumbs: [],
+      monsters: [],
+      monsterAccumulator: 0,
+      monstersEaten: 0,
+      // Screen shake strength. It fades out after a blast.
+      shake: 0,
       // Moves left in the current boost.
       boostTicks: 0,
       foodsEaten: 0,
@@ -336,6 +377,7 @@
   const modeButtons = Array.from(document.querySelectorAll('.mode-button'));
   const perkSelect = document.getElementById('perk-select');
   const rivalToggle = document.getElementById('rival-toggle');
+  const monsterToggle = document.getElementById('monster-toggle');
   const boostButton = document.getElementById('boost-button');
   const levelButton = document.getElementById('level-button');
   const optionRow = document.getElementById('option-row');
@@ -451,6 +493,12 @@
         return;
       }
 
+      // K turns the monsters on or off on the start and game over screens.
+      if ((key === 'k' || key === 'K') && (state.phase === 'start' || state.phase === 'gameover')) {
+        setMonstersEnabled(!monstersEnabled);
+        return;
+      }
+
       if (key === 'Escape' || key === 'p' || key === 'P') {
         if (state.phase === 'playing' || state.phase === 'paused') {
           togglePause();
@@ -532,6 +580,11 @@
         case 'boost': this._boost(t); break;
         case 'rivalEat': this._rivalEat(t); break;
         case 'trap': this._trap(t); break;
+        case 'gulp': this._gulp(t); break;
+        case 'blast': this._blast(t); break;
+        case 'freeze': this._freeze(t); break;
+        case 'stolen': this._stolen(t); break;
+        case 'monster': this._monster(t); break;
       }
     },
 
@@ -632,6 +685,37 @@
       [988, 784, 659, 523].forEach((f, i) => {
         this._osc('sine', f, f, 0.08, 0.14, t + i * 0.05);
       });
+    },
+
+    // A monster is eaten: a quick low-to-high gulp.
+    _gulp(t) {
+      this._osc('sine', 180, 520, 0.16, 0.12, t);
+      this._osc('triangle', 520, 780, 0.06, 0.08, t + 0.1);
+    },
+
+    // Blast: a noise burst with a deep drop.
+    _blast(t) {
+      this._death(t);
+      this._osc('sine', 120, 30, 0.3, 0.4, t);
+    },
+
+    // Freeze: a high glassy shimmer.
+    _freeze(t) {
+      [1568, 2093, 1760, 2349].forEach((f, i) => {
+        this._osc('sine', f, f * 0.98, 0.05, 0.2, t + i * 0.05);
+      });
+    },
+
+    // A Nibbler stole the food: a cheeky falling squeak.
+    _stolen(t) {
+      this._osc('square', 1200, 700, 0.04, 0.1, t);
+      this._osc('square', 900, 500, 0.04, 0.1, t + 0.09);
+    },
+
+    // A hunter monster appears: a low warble that warns the player.
+    _monster(t) {
+      this._osc('triangle', 200, 260, 0.08, 0.12, t);
+      this._osc('triangle', 260, 180, 0.08, 0.16, t + 0.1);
     },
 
     _start(t) {
@@ -799,6 +883,15 @@
         this.roundRect(pos.x + 1, pos.y + 1, cellSize - 2, cellSize - 2, cellSize * 0.3);
         ctx.fill();
       }
+      // A frozen rival gets a layer of ice on every segment.
+      if (isEffect('freeze')) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = Config.COLORS.ice;
+        for (const seg of rival.segments) {
+          this.roundRect(seg.x * cellSize + 1, seg.y * cellSize + 1, cellSize - 2, cellSize - 2, cellSize * 0.3);
+          ctx.fill();
+        }
+      }
       // Eyes look in the direction of movement.
       const head = this.getInterpolatedPos(rival.segments[0], rival.prevSegments[0], t);
       const d = rival.direction;
@@ -819,6 +912,24 @@
         if (crumb.life < 1500 && Math.floor(state.time * 8) % 2 === 0) continue;
         const cx = crumb.x * cellSize + cellSize / 2;
         const cy = crumb.y * cellSize + cellSize / 2;
+        if (crumb.kind === 'berry') {
+          // A berry is a small cluster of three round fruits with a leaf.
+          ctx.fillStyle = Config.COLORS.berry;
+          ctx.shadowColor = Config.COLORS.berry;
+          ctx.shadowBlur = 5;
+          const r = cellSize * 0.13;
+          ctx.beginPath();
+          ctx.arc(cx - r, cy + r * 0.5, r, 0, Math.PI * 2);
+          ctx.arc(cx + r, cy + r * 0.5, r, 0, Math.PI * 2);
+          ctx.arc(cx, cy - r * 0.7, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#8DBF7F';
+          ctx.beginPath();
+          ctx.ellipse(cx + r * 0.9, cy - r * 1.6, r * 0.7, r * 0.35, -0.6, 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
         ctx.fillStyle = Config.COLORS.crumb;
         ctx.shadowColor = Config.COLORS.crumb;
         ctx.shadowBlur = 6;
@@ -897,7 +1008,7 @@
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx + r * 0.4, cy);
         ctx.stroke();
-      } else {
+      } else if (pu.type === 'ghost') {
         // Ghost: a rounded top, a wavy bottom and two eyes
         const w = r * 0.8;
         ctx.beginPath();
@@ -915,8 +1026,246 @@
         ctx.arc(cx - w * 0.38, cy - r * 0.15, r * 0.15, 0, Math.PI * 2);
         ctx.arc(cx + w * 0.38, cy - r * 0.15, r * 0.15, 0, Math.PI * 2);
         ctx.fill();
+      } else {
+        this.drawPowerUpIcon(pu.type, cx, cy, r, color);
       }
       ctx.shadowBlur = 0;
+    },
+
+    // Icons for the power-ups added after the first three.
+    drawPowerUpIcon(type, cx, cy, r, color) {
+      ctx.lineCap = 'round';
+      if (type === 'magnet') {
+        // A horseshoe magnet with light tips.
+        ctx.strokeStyle = color;
+        ctx.lineWidth = r * 0.42;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.5, Math.PI, 0, true);
+        ctx.moveTo(cx - r * 0.5, cy);
+        ctx.lineTo(cx - r * 0.5, cy - r * 0.55);
+        ctx.moveTo(cx + r * 0.5, cy);
+        ctx.lineTo(cx + r * 0.5, cy - r * 0.55);
+        ctx.lineCap = 'butt';
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#F5F0EB';
+        ctx.fillRect(cx - r * 0.71, cy - r * 0.85, r * 0.42, r * 0.28);
+        ctx.fillRect(cx + r * 0.29, cy - r * 0.85, r * 0.42, r * 0.28);
+      } else if (type === 'freeze') {
+        // A snowflake with six arms.
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1.5, r * 0.18);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3 + state.time * 0.8;
+          const ex = cx + Math.cos(a) * r * 0.85;
+          const ey = cy + Math.sin(a) * r * 0.85;
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(ex, ey);
+          const bx = cx + Math.cos(a) * r * 0.5;
+          const by = cy + Math.sin(a) * r * 0.5;
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(a + 0.8) * r * 0.25, by + Math.sin(a + 0.8) * r * 0.25);
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(a - 0.8) * r * 0.25, by + Math.sin(a - 0.8) * r * 0.25);
+        }
+        ctx.stroke();
+      } else if (type === 'blast') {
+        // A round bomb with a sparking fuse.
+        ctx.beginPath();
+        ctx.arc(cx, cy + r * 0.12, r * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#C9B3AE';
+        ctx.lineWidth = Math.max(1.5, r * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(cx + r * 0.3, cy - r * 0.4);
+        ctx.quadraticCurveTo(cx + r * 0.6, cy - r * 0.95, cx + r * 0.85, cy - r * 0.75);
+        ctx.stroke();
+        ctx.fillStyle = Math.floor(state.time * 10) % 2 === 0 ? '#F0C674' : '#E39A7B';
+        this.drawStar(cx + r * 0.85, cy - r * 0.78, r * 0.1, r * 0.28, 5);
+        ctx.fill();
+      } else if (type === 'basket') {
+        // Three berries.
+        const b = r * 0.32;
+        ctx.beginPath();
+        ctx.arc(cx - b, cy + b * 0.6, b, 0, Math.PI * 2);
+        ctx.arc(cx + b, cy + b * 0.6, b, 0, Math.PI * 2);
+        ctx.arc(cx, cy - b * 0.9, b, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(cx - b * 1.3, cy + b * 0.2, b * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (type === 'trim') {
+        // Scissors: two crossed blades with round handles.
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1.5, r * 0.18);
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.25, cy + r * 0.15);
+        ctx.lineTo(cx + r * 0.7, cy - r * 0.75);
+        ctx.moveTo(cx + r * 0.25, cy + r * 0.15);
+        ctx.lineTo(cx - r * 0.7, cy - r * 0.75);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cx - r * 0.4, cy + r * 0.45, r * 0.25, 0, Math.PI * 2);
+        ctx.moveTo(cx + r * 0.65, cy + r * 0.45);
+        ctx.arc(cx + r * 0.4, cy + r * 0.45, r * 0.25, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    },
+
+    // Each monster kind has its own shape. A new monster pops into place, and a
+    // monster that is about to leave blinks.
+    drawMonsters() {
+      const frozen = isEffect('freeze');
+      for (const m of state.monsters) {
+        const info = Config.MONSTERS[m.type];
+        const remaining = m.life;
+        if (remaining < 2000 && Math.floor(state.time * 8) % 2 === 0) continue;
+        const moveMs = info.every * Config.MONSTER_STEP_MS;
+        const t = frozen ? 1 : Math.min(1, (state.time - m.movedAt) * 1000 / moveMs);
+        const pos = this.getInterpolatedPos(m, m.prev, t);
+        const cx = pos.x + cellSize / 2;
+        const cy = pos.y + cellSize / 2;
+        const grow = Math.min(1, (state.time - m.born) / 0.6);
+        const r = cellSize * 0.42 * (grow < 1 ? grow * (1.2 - 0.2 * grow) : 1);
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (m.type === 'jelly') this.drawJelly(r, m);
+        else if (m.type === 'nibbler') this.drawNibbler(r, m);
+        else if (m.type === 'spiker') this.drawSpiker(r, m);
+        else this.drawWatcher(r, m);
+        ctx.restore();
+        if (frozen) {
+          // A frozen monster sits inside a block of ice.
+          ctx.fillStyle = Config.COLORS.ice;
+          this.roundRect(pos.x + 1, pos.y + 1, cellSize - 2, cellSize - 2, cellSize * 0.2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    },
+
+    // Jelly: a soft green dome that squashes as it hops.
+    drawJelly(r, m) {
+      const squash = 1 + Math.sin(state.time * 6 + m.seed) * 0.08;
+      ctx.scale(1 / squash, squash);
+      ctx.fillStyle = Config.MONSTERS.jelly.color;
+      ctx.beginPath();
+      ctx.arc(0, r * 0.15, r * 0.85, Math.PI, 0);
+      ctx.lineTo(r * 0.85, r * 0.55);
+      ctx.quadraticCurveTo(0, r * 0.8, -r * 0.85, r * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.35, -r * 0.3, r * 0.18, r * 0.1, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3F5A4A';
+      ctx.beginPath();
+      ctx.arc(-r * 0.25, r * 0.1, r * 0.1, 0, Math.PI * 2);
+      ctx.arc(r * 0.25, r * 0.1, r * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    },
+
+    // Nibbler: a small round critter with big ears and a thin tail.
+    drawNibbler(r, m) {
+      const c = Config.MONSTERS.nibbler.color;
+      const d = m.dir || { x: 1, y: 0 };
+      ctx.strokeStyle = c;
+      ctx.lineWidth = Math.max(1, r * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(-d.x * r * 0.6, -d.y * r * 0.6);
+      ctx.quadraticCurveTo(-d.x * r * 1.1 + d.y * r * 0.4, -d.y * r * 1.1 + d.x * r * 0.4,
+        -d.x * r * 1.2, -d.y * r * 1.2);
+      ctx.stroke();
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(-r * 0.4, -r * 0.45, r * 0.3, 0, Math.PI * 2);
+      ctx.arc(r * 0.4, -r * 0.45, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.1, r * 0.65, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#E8C4C4';
+      ctx.beginPath();
+      ctx.arc(-r * 0.4, -r * 0.45, r * 0.15, 0, Math.PI * 2);
+      ctx.arc(r * 0.4, -r * 0.45, r * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4A3B2A';
+      ctx.beginPath();
+      ctx.arc(-r * 0.2, r * 0.05, r * 0.08, 0, Math.PI * 2);
+      ctx.arc(r * 0.2, r * 0.05, r * 0.08, 0, Math.PI * 2);
+      ctx.arc(0, r * 0.28, r * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+    },
+
+    // Spiker: a turning coral ball with spikes and angry eyes.
+    drawSpiker(r, m) {
+      ctx.save();
+      ctx.rotate(state.time * 2 + m.seed);
+      ctx.fillStyle = '#C96F6D';
+      this.drawStar(0, 0, r * 0.6, r * 1.0, 8);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = Config.MONSTERS.spiker.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(-r * 0.22, -r * 0.05, r * 0.16, 0, Math.PI * 2);
+      ctx.arc(r * 0.22, -r * 0.05, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5A2F2E';
+      ctx.beginPath();
+      ctx.arc(-r * 0.2, -r * 0.02, r * 0.08, 0, Math.PI * 2);
+      ctx.arc(r * 0.2, -r * 0.02, r * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+      // Slanted brows make it look angry.
+      ctx.strokeStyle = '#5A2F2E';
+      ctx.lineWidth = Math.max(1, r * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.4, -r * 0.32);
+      ctx.lineTo(-r * 0.08, -r * 0.2);
+      ctx.moveTo(r * 0.4, -r * 0.32);
+      ctx.lineTo(r * 0.08, -r * 0.2);
+      ctx.stroke();
+    },
+
+    // Watcher: a floating violet eye whose pupil follows the snake's head.
+    drawWatcher(r, m) {
+      const bob = Math.sin(state.time * 3 + m.seed) * r * 0.12;
+      ctx.translate(0, bob);
+      const c = Config.MONSTERS.watcher.color;
+      ctx.fillStyle = c;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.75, r * 0.5, r * 0.15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.shadowColor = c;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      const head = state.snake.segments[0];
+      const dx = head.x - m.x;
+      const dy = head.y - m.y;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      ctx.fillStyle = '#3B2F4A';
+      ctx.beginPath();
+      ctx.arc((dx / len) * r * 0.22, (dy / len) * r * 0.22, r * 0.22, 0, Math.PI * 2);
+      ctx.fill();
     },
 
     // Walls are flat blocks. Neighboring wall cells join into one shape.
@@ -1131,6 +1480,12 @@
     },
 
     render() {
+      // A blast shakes the whole board for a moment.
+      ctx.save();
+      if (state.shake > 0) {
+        const amount = state.shake * cellSize * 0.35;
+        ctx.translate((Math.random() - 0.5) * amount, (Math.random() - 0.5) * amount);
+      }
       this.drawBackground();
       this.drawGrid();
       // The perk badges are drawn under the game pieces so that they never hide
@@ -1142,6 +1497,7 @@
       this.drawFood();
       this.drawPowerUp();
       this.drawCrumbs();
+      this.drawMonsters();
       this.drawRival();
       this.drawSnake();
       this.drawParticles();
@@ -1151,6 +1507,7 @@
       this.drawFloatTexts();
       this.drawModeIndicator();
       this.drawMuteIndicator();
+      ctx.restore();
       this.drawHUD();
     },
   };
@@ -1174,6 +1531,7 @@
       for (const seg of state.rival.segments) occupied.add(cellKey(seg));
     }
     for (const crumb of state.crumbs) occupied.add(cellKey(crumb));
+    for (const m of state.monsters) occupied.add(cellKey(m));
     return occupied;
   }
 
@@ -1233,7 +1591,8 @@
   }
 
   function maybeSpawnPowerUp() {
-    if (state.powerUp.position || state.powerUp.active) return;
+    // A new power-up can appear while another one's effect is running.
+    if (state.powerUp.position) return;
     // The Lucky Charm perk raises the spawn chance.
     if (Math.random() > Config.POWERUP_SPAWN_CHANCE * (1 + perkLevel('lucky'))) return;
     const pos = randomFreeCell();
@@ -1315,6 +1674,7 @@
     const blocked = new Set(state.snake.segments.map(cellKey));
     for (const rock of state.rocks) blocked.add(cellKey(rock));
     for (const key of state.level.walls) blocked.add(key);
+    for (const m of state.monsters) blocked.add(cellKey(m));
     const ownLength = rival.growPending > 0 ? rival.segments.length : rival.segments.length - 1;
     for (let i = 0; i < ownLength; i++) blocked.add(cellKey(rival.segments[i]));
     return blocked;
@@ -1499,6 +1859,8 @@
       if (rival.respawnTimer <= 0) respawnRival();
       return;
     }
+    // A frozen rival does not move.
+    if (isEffect('freeze')) return;
     rival.accumulator += dt;
     const interval = rivalInterval();
     while (rival.accumulator >= interval && rival.alive) {
@@ -1532,6 +1894,327 @@
     rivalToggle.querySelector('.rival-state').textContent = enabled ? 'On' : 'Off';
     // The start screen shows the rival behind the overlay, so update it at once.
     if (state.phase === 'start') state.rival = enabled ? createRival() : null;
+  }
+
+  // ============================================================
+  // Points
+  // ============================================================
+  // Adds points with the double power-up applied, shows them over a cell and
+  // saves a new best score at once.
+  function addPoints(base, cell, color) {
+    const points = base * (isEffect('double') ? 2 : 1);
+    state.score += points;
+    if (state.score > state.highScore) {
+      state.highScore = state.score;
+      localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
+    }
+    spawnFloatText(cell, '+' + points, color);
+    return points;
+  }
+
+  function burstAt(cell, color, count, speed) {
+    spawnParticles(cell.x * cellSize + cellSize / 2, cell.y * cellSize + cellSize / 2, color, count, speed);
+  }
+
+  // ============================================================
+  // Power-ups that act at once
+  // ============================================================
+  function applyInstantPowerUp(type) {
+    const head = state.snake.segments[0];
+    if (type === 'blast') {
+      // Break every rock and monster near the head. Each monster is worth 2 points.
+      state.shake = 1;
+      SoundFX.play('blast');
+      burstAt(head, '#E39A7B', 30, 3);
+      for (let i = state.rocks.length - 1; i >= 0; i--) {
+        if (wrapDistance(state.rocks[i], head) <= Config.BLAST_RANGE) {
+          burstAt(state.rocks[i], Config.COLORS.rock, 10, 1.6);
+          state.rocks.splice(i, 1);
+        }
+      }
+      for (let i = state.monsters.length - 1; i >= 0; i--) {
+        const m = state.monsters[i];
+        if (wrapDistance(m, head) <= Config.BLAST_RANGE) {
+          burstAt(m, Config.MONSTERS[m.type].color, 12, 1.8);
+          addPoints(2, m, Config.COLORS.combo);
+          state.monsters.splice(i, 1);
+        }
+      }
+    } else if (type === 'basket') {
+      // Scatter berries over free cells. Each berry is worth 1 point.
+      for (let i = 0; i < Config.BERRY_COUNT; i++) {
+        const cell = randomFreeCell((c) => wrapDistance(c, head) > 1);
+        if (!cell) break;
+        state.crumbs.push({ x: cell.x, y: cell.y, life: Config.CRUMB_LIFE_MS + 2000, kind: 'berry' });
+        burstAt(cell, Config.COLORS.berry, 6, 0.8);
+      }
+    } else if (type === 'trim') {
+      // Drop a few tail segments to make room. The snake never gets shorter
+      // than its starting length, and the score does not change.
+      const segs = state.snake.segments;
+      const count = Math.min(Config.TRIM_SEGMENTS, segs.length - Config.INITIAL_LENGTH);
+      for (let i = 0; i < count; i++) {
+        burstAt(segs.pop(), Config.POWERUPS.trim.color, 5, 1);
+        state.snake.prevSegments.pop();
+      }
+      state.snake.growPending = 0;
+    }
+  }
+
+  // Magnet: food and berries near the head slide one cell toward it on each
+  // move, if the cell they slide into is free.
+  function pullTowardHead() {
+    const head = state.snake.segments[0];
+    const occupied = occupiedCells();
+    const pull = (item) => {
+      const d = wrapDistance(item, head);
+      if (d <= 1 || d > Config.MAGNET_RANGE) return null;
+      let best = null;
+      for (const dir of DIRECTIONS) {
+        const next = wrapStep(item, dir);
+        if (occupied.has(cellKey(next))) continue;
+        if (wrapDistance(next, head) < d && (!best || Math.random() < 0.5)) best = next;
+      }
+      if (!best) return null;
+      occupied.delete(cellKey(item));
+      occupied.add(cellKey(best));
+      return best;
+    };
+    if (state.food.position) {
+      const next = pull(state.food.position);
+      if (next) state.food.position = next;
+    }
+    for (const crumb of state.crumbs) {
+      const next = pull(crumb);
+      if (next) {
+        crumb.x = next.x;
+        crumb.y = next.y;
+      }
+    }
+  }
+
+  // ============================================================
+  // Monsters
+  // ============================================================
+  function pickMonsterType() {
+    let roll = Math.random();
+    for (const type of Object.keys(Config.MONSTERS)) {
+      roll -= Config.MONSTERS[type].weight;
+      if (roll <= 0) return type;
+    }
+    return 'jelly';
+  }
+
+  // Called after each food. More monsters may be on the board as the game goes on.
+  function maybeSpawnMonster() {
+    if (!monstersEnabled) return;
+    const n = state.foodsEaten;
+    if (n < Config.MONSTER_START) return;
+    const cap = Math.min(Config.MONSTER_MAX, 1 + Math.floor((n - Config.MONSTER_START) / 8));
+    if (state.monsters.length >= cap) return;
+    if (Math.random() > Config.MONSTER_SPAWN_CHANCE) return;
+    const head = state.snake.segments[0];
+    const cell = randomFreeCell((c) => wrapDistance(c, head) >= Config.MONSTER_SAFE_DISTANCE);
+    if (!cell) return;
+    const type = pickMonsterType();
+    const info = Config.MONSTERS[type];
+    state.monsters.push({
+      type: type,
+      x: cell.x,
+      y: cell.y,
+      prev: null,
+      // A Spiker moves diagonally. The other kinds pick a direction each move.
+      dir: type === 'spiker'
+        ? { x: Math.random() < 0.5 ? 1 : -1, y: Math.random() < 0.5 ? 1 : -1 }
+        : { x: 1, y: 0 },
+      steps: 0,
+      life: info.life,
+      born: state.time,
+      movedAt: state.time,
+      seed: Math.random() * 10,
+    });
+    burstAt(cell, info.color, 10, 1);
+    spawnFloatText(cell, info.name, info.color);
+    if (!info.prey) SoundFX.play('monster');
+  }
+
+  // Cells a monster cannot enter. The snake's head is handled separately,
+  // because a hunter attacks it and prey runs from it.
+  function monsterBlockedCells(self) {
+    const blocked = new Set();
+    state.snake.segments.forEach((seg, i) => { if (i > 0) blocked.add(cellKey(seg)); });
+    for (const rock of state.rocks) blocked.add(cellKey(rock));
+    for (const key of state.level.walls) blocked.add(key);
+    for (const key of state.level.portalAt.keys()) blocked.add(key);
+    if (state.rival && state.rival.alive) {
+      for (const seg of state.rival.segments) blocked.add(cellKey(seg));
+    }
+    for (const m of state.monsters) if (m !== self) blocked.add(cellKey(m));
+    for (const crumb of state.crumbs) blocked.add(cellKey(crumb));
+    if (state.powerUp.position) blocked.add(cellKey(state.powerUp.position));
+    // Only a Nibbler may step onto the food, because it steals it.
+    if (state.food.position && self.type !== 'nibbler') blocked.add(cellKey(state.food.position));
+    return blocked;
+  }
+
+  // Chooses the next cell for a monster, or null to stay in place.
+  function chooseMonsterMove(m) {
+    const head = state.snake.segments[0];
+    const headKey = cellKey(head);
+    const blocked = monsterBlockedCells(m);
+    const free = (c) => !blocked.has(cellKey(c));
+
+    if (m.type === 'spiker') {
+      // Bounce: try the same diagonal, then flip one or both parts of it.
+      const d = m.dir;
+      const options = [d, { x: -d.x, y: d.y }, { x: d.x, y: -d.y }, { x: -d.x, y: -d.y }];
+      for (const o of options) {
+        const next = wrapStep(m, o);
+        if (cellKey(next) === headKey || free(next)) {
+          m.dir = o;
+          return next;
+        }
+      }
+      return null;
+    }
+
+    if (m.type === 'watcher') {
+      // Drift one cell closer to the head, around anything in the way.
+      const options = DIRECTIONS.map(dir => ({ dir: dir, cell: wrapStep(m, dir) }))
+        .filter(o => cellKey(o.cell) === headKey || free(o.cell))
+        .sort((a, b) => wrapDistance(a.cell, head) - wrapDistance(b.cell, head));
+      if (options.length === 0 || wrapDistance(options[0].cell, head) >= wrapDistance(m, head)) return null;
+      m.dir = options[0].dir;
+      return options[0].cell;
+    }
+
+    // Prey never steps onto the head.
+    const options = DIRECTIONS.map(dir => ({ dir: dir, cell: wrapStep(m, dir) }))
+      .filter(o => cellKey(o.cell) !== headKey && free(o.cell));
+    if (options.length === 0) return null;
+
+    if (m.type === 'nibbler') {
+      // Run from a nearby head, otherwise head for the food.
+      const near = wrapDistance(m, head) <= 3;
+      const target = state.food.position;
+      options.sort((a, b) => near
+        ? wrapDistance(b.cell, head) - wrapDistance(a.cell, head)
+        : (target ? wrapDistance(a.cell, target) - wrapDistance(b.cell, target) : 0));
+      if (!near && Math.random() < 0.15) {
+        const o = options[Math.floor(Math.random() * options.length)];
+        m.dir = o.dir;
+        return o.cell;
+      }
+      m.dir = options[0].dir;
+      return options[0].cell;
+    }
+
+    // Jelly: wander, and sometimes sit still.
+    if (Math.random() < 0.3) return null;
+    const o = options[Math.floor(Math.random() * options.length)];
+    m.dir = o.dir;
+    return o.cell;
+  }
+
+  function removeMonster(m) {
+    const index = state.monsters.indexOf(m);
+    if (index !== -1) state.monsters.splice(index, 1);
+  }
+
+  // The snake's head and a monster meet. Prey is eaten and the snake grows.
+  // A frozen hunter shatters for points. A hunter hurts the snake unless the
+  // snake is a ghost or has a shield. Returns false when the game ended.
+  function meetMonster(m) {
+    const info = Config.MONSTERS[m.type];
+    if (info.prey) {
+      removeMonster(m);
+      addPoints(info.points, m, info.color);
+      state.snake.growPending += 1;
+      state.monstersEaten++;
+      burstAt(m, info.color, 14, 1.3);
+      SoundFX.play('gulp');
+      return true;
+    }
+    if (isEffect('freeze')) {
+      removeMonster(m);
+      addPoints(2, m, '#7FC4D8');
+      state.monstersEaten++;
+      burstAt(m, '#FFFFFF', 12, 1.6);
+      burstAt(m, info.color, 8, 1.2);
+      SoundFX.play('freeze');
+      return true;
+    }
+    if (isEffect('ghost')) return true;
+    if (useShield()) {
+      removeMonster(m);
+      burstAt(m, info.color, 14, 1.5);
+      return true;
+    }
+    if (state.mode !== 'endless') {
+      gameOver();
+      return false;
+    }
+    removeMonster(m);
+    burstAt(m, info.color, 14, 1.5);
+    cutSnake(Math.max(Config.INITIAL_LENGTH, Math.floor(state.snake.segments.length / 2)), 'rock');
+    return true;
+  }
+
+  function monsterStep() {
+    const head = state.snake.segments[0];
+    for (const m of state.monsters.slice()) {
+      if (state.phase !== 'playing') return;
+      // A monster stays still while it pops into place.
+      if (state.time - m.born < 0.7) continue;
+      m.steps++;
+      if (m.steps % Config.MONSTERS[m.type].every !== 0) continue;
+      const next = chooseMonsterMove(m);
+      if (!next) continue;
+      if (next.x === head.x && next.y === head.y) {
+        // A hunter moved onto the head.
+        meetMonster(m);
+        continue;
+      }
+      m.prev = { x: m.x, y: m.y };
+      m.x = next.x;
+      m.y = next.y;
+      m.movedAt = state.time;
+      const food = state.food.position;
+      if (m.type === 'nibbler' && food && food.x === m.x && food.y === m.y) {
+        // The Nibbler steals the food and runs off with it.
+        spawnFloatText(food, 'Stolen!', Config.MONSTERS.nibbler.color);
+        burstAt(food, Config.COLORS.food, 10, 1.2);
+        removeMonster(m);
+        resetCombo();
+        SoundFX.play('stolen');
+        spawnFood();
+      }
+    }
+  }
+
+  function updateMonsters(dt) {
+    for (let i = state.monsters.length - 1; i >= 0; i--) {
+      const m = state.monsters[i];
+      m.life -= dt;
+      if (m.life <= 0) {
+        burstAt(m, Config.MONSTERS[m.type].color, 8, 0.8);
+        state.monsters.splice(i, 1);
+      }
+    }
+    // Frozen monsters do not move.
+    if (isEffect('freeze')) return;
+    state.monsterAccumulator += dt;
+    while (state.monsterAccumulator >= Config.MONSTER_STEP_MS && state.phase === 'playing') {
+      state.monsterAccumulator -= Config.MONSTER_STEP_MS;
+      monsterStep();
+    }
+  }
+
+  function setMonstersEnabled(enabled) {
+    monstersEnabled = enabled;
+    localStorage.setItem('snakeMonsters', enabled ? 'on' : 'off');
+    monsterToggle.setAttribute('aria-pressed', String(enabled));
+    monsterToggle.querySelector('.monster-state').textContent = enabled ? 'On' : 'Off';
   }
 
   // ============================================================
@@ -1748,7 +2431,8 @@
       '<span class="score-line">Score: ' + state.score + '</span><br>' +
       '<span class="score-line">Best: ' + state.highScore + '</span><br>' +
       '<span class="stat-line">Longest combo: x' + state.combo.best + '</span>' +
-      (state.rival ? '<br><span class="stat-line">Rivals trapped: ' + state.rivalsTrapped + '</span>' : '');
+      (state.rival ? '<br><span class="stat-line">Rivals trapped: ' + state.rivalsTrapped + '</span>' : '') +
+      (monstersEnabled ? '<br><span class="stat-line">Monsters eaten: ' + state.monstersEaten + '</span>' : '');
   }
 
   // Endless mode: the head bit segment `index`. That segment and every segment
@@ -1885,12 +2569,17 @@
       }
     }
 
+    // Monster collision. Prey is eaten, and a hunter hurts the snake.
+    const monster = state.monsters.find(m => m.x === newHead.x && m.y === newHead.y);
+    if (monster && !meetMonster(monster)) return;
+
     // Self-collision check.
     // The tail moves away on this tick unless the snake eats, so the cell the
     // tail is leaving is free. Only include the tail when the snake will grow.
     const willGrow = state.food.position !== null &&
       newHead.x === state.food.position.x && newHead.y === state.food.position.y;
-    const checkLength = ghost ? 0 : (willGrow ? snake.segments.length : snake.segments.length - 1);
+    const tailStays = willGrow || snake.growPending > 0;
+    const checkLength = ghost ? 0 : (tailStays ? snake.segments.length : snake.segments.length - 1);
     for (let i = 0; i < checkLength; i++) {
       if (snake.segments[i].x === newHead.x && snake.segments[i].y === newHead.y) {
         // A shield lets the head pass over the body once.
@@ -1935,26 +2624,24 @@
       maybeSpawnRock();
       spawnFood();
       maybeSpawnPowerUp();
+      maybeSpawnMonster();
 
       // Speed progression
       updateSpeed();
+    } else if (snake.growPending > 0) {
+      // The snake grows by one segment after eating a monster.
+      snake.growPending--;
     } else {
       snake.segments.pop();
     }
 
-    // Crumb collision: each crumb is worth 1 point, or 2 with the double power-up.
+    // Crumb and berry collision: each is worth 1 point, or 2 with the double power-up.
     const crumbIndex = state.crumbs.findIndex(c => c.x === newHead.x && c.y === newHead.y);
     if (crumbIndex !== -1) {
       const crumb = state.crumbs.splice(crumbIndex, 1)[0];
-      const points = isEffect('double') ? 2 : 1;
-      state.score += points;
-      if (state.score > state.highScore) {
-        state.highScore = state.score;
-        localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
-      }
-      spawnFloatText(crumb, '+' + points, Config.COLORS.crumb);
-      spawnParticles(crumb.x * cellSize + cellSize / 2, crumb.y * cellSize + cellSize / 2,
-        Config.COLORS.crumb, 6, 0.8);
+      const color = crumb.kind === 'berry' ? Config.COLORS.berry : Config.COLORS.crumb;
+      addPoints(1, crumb, color);
+      burstAt(crumb, color, 6, 0.8);
       SoundFX.play('eat');
     }
 
@@ -1966,11 +2653,20 @@
       spawnFloatText(state.powerUp.position, Config.POWERUPS[state.powerUp.type].label,
         Config.COLORS.text);
       state.powerUp.position = null;
-      state.powerUp.active = true;
-      state.powerUp.activeType = state.powerUp.type;
-      state.powerUp.effectTimer = powerUpDuration();
-      SoundFX.play('powerup');
+      if (Config.POWERUPS[state.powerUp.type].instant) {
+        SoundFX.play('powerup');
+        applyInstantPowerUp(state.powerUp.type);
+      } else {
+        // A timed power-up replaces the effect that is running.
+        state.powerUp.active = true;
+        state.powerUp.activeType = state.powerUp.type;
+        state.powerUp.effectTimer = powerUpDuration();
+        SoundFX.play(state.powerUp.type === 'freeze' ? 'freeze' : 'powerup');
+      }
     }
+
+    // The magnet pulls nearby food and berries toward the head.
+    if (isEffect('magnet')) pullTowardHead();
 
     // Reset interpolation
     snake.interpolation = 0;
@@ -2045,7 +2741,9 @@
       if (state.phase === 'playing') {
         updateRival(dt);
         updateCrumbs(dt);
+        updateMonsters(dt);
       }
+      state.shake = Math.max(0, state.shake - dt / 400);
       state.combo.pop = Math.max(0, state.combo.pop - dt / 250);
 
       // Power-up despawn timer
@@ -2111,6 +2809,16 @@
     rivalToggle.addEventListener('click', toggleRival);
     rivalToggle.addEventListener('touchend', toggleRival, { passive: false });
     setRivalEnabled(rivalEnabled);
+
+    const toggleMonsters = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setMonstersEnabled(!monstersEnabled);
+      monsterToggle.blur();
+    };
+    monsterToggle.addEventListener('click', toggleMonsters);
+    monsterToggle.addEventListener('touchend', toggleMonsters, { passive: false });
+    setMonstersEnabled(monstersEnabled);
 
     const cycleLevel = (e) => {
       e.preventDefault();
