@@ -20,7 +20,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 
 ## Features
 
-- Two modes: Normal, and Endless, where biting yourself cuts the snake at the bite point instead of ending the game
+- Two modes: Normal, and Endless, where biting yourself cuts the snake at the bite point instead of ending the game. After a bite, the score drops to match the new length and the speed returns to the starting speed
 - Wrapping edges: the snake passes through the board edges, which are marked with a dashed border
 - Smooth interpolated movement at 60fps
 - Particle effects on eat and death
