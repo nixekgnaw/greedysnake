@@ -33,14 +33,33 @@
     // Each power-up type has its own color, timer label and spawn weight. An
     // instant power-up acts once when it is picked up and has no timer.
     POWERUPS: {
-      double: { color: '#F0C674', label: 'x2', weight: 0.2 },
-      slow: { color: '#8FB8DE', label: 'SLOW', weight: 0.12 },
-      ghost: { color: '#B8A9C9', label: 'GHOST', weight: 0.12 },
-      magnet: { color: '#E07A7A', label: 'MAGNET', weight: 0.14 },
-      freeze: { color: '#7FC4D8', label: 'FREEZE', weight: 0.12 },
-      blast: { color: '#6B5B73', label: 'BLAST', weight: 0.1, instant: true },
-      basket: { color: '#C97BB0', label: 'BERRIES', weight: 0.12, instant: true },
-      trim: { color: '#8DBF7F', label: 'TRIM', weight: 0.08, instant: true },
+      double: { color: '#F0C674', label: 'x2', weight: 0.16 },
+      slow: { color: '#8FB8DE', label: 'SLOW', weight: 0.1 },
+      ghost: { color: '#B8A9C9', label: 'GHOST', weight: 0.1 },
+      magnet: { color: '#E07A7A', label: 'MAGNET', weight: 0.13 },
+      freeze: { color: '#7FC4D8', label: 'FREEZE', weight: 0.11 },
+      // Crusher: until the timer runs out, the snake eats rocks for points.
+      crusher: { color: '#A0785A', label: 'CRUSH', weight: 0.14 },
+      blast: { color: '#6B5B73', label: 'BLAST', weight: 0.09, instant: true },
+      basket: { color: '#C97BB0', label: 'BERRIES', weight: 0.11, instant: true },
+      trim: { color: '#8DBF7F', label: 'TRIM', weight: 0.06, instant: true },
+    },
+    // Points for each rock eaten with the crusher.
+    CRUSH_POINTS: 2,
+    // The crusher is offered only when at least this many rocks are on the board.
+    CRUSH_MIN_ROCKS: 3,
+    // Food kinds. Each new food picks one by weight. Most kinds are worth 1
+    // point. The rare golden apple is worth 3.
+    FOODS: {
+      apple: { color: '#E57373', weight: 0.15 },
+      cherry: { color: '#D9506A', weight: 0.13 },
+      grape: { color: '#9C7BC4', weight: 0.12 },
+      melon: { color: '#7FBF7F', weight: 0.11 },
+      orange: { color: '#F0A35A', weight: 0.12 },
+      strawberry: { color: '#E5677A', weight: 0.11 },
+      donut: { color: '#E8A0C0', weight: 0.1 },
+      cupcake: { color: '#F2B8C6', weight: 0.1 },
+      golden: { color: '#F0C674', weight: 0.06, points: 3 },
     },
     // Magnet: food and berries within this many cells slide toward the head.
     MAGNET_RANGE: 6,
@@ -288,7 +307,7 @@
         // Segments still to be added, one per move, after eating a monster.
         growPending: 0,
       },
-      food: { position: null },
+      food: { position: null, kind: 'apple' },
       powerUp: {
         position: null,
         // The type of the power-up on the board: "double", "slow" or "ghost".
@@ -311,6 +330,7 @@
       monsters: [],
       monsterAccumulator: 0,
       monstersEaten: 0,
+      rocksCrushed: 0,
       // Screen shake strength. It fades out after a blast.
       shake: 0,
       // Moves left in the current boost.
@@ -581,6 +601,7 @@
         case 'rivalEat': this._rivalEat(t); break;
         case 'trap': this._trap(t); break;
         case 'gulp': this._gulp(t); break;
+        case 'crunch': this._crunch(t); break;
         case 'blast': this._blast(t); break;
         case 'freeze': this._freeze(t); break;
         case 'stolen': this._stolen(t); break;
@@ -691,6 +712,31 @@
     _gulp(t) {
       this._osc('sine', 180, 520, 0.16, 0.12, t);
       this._osc('triangle', 520, 780, 0.06, 0.08, t + 0.1);
+    },
+
+    // Crunch: a rough grinding noise over a low thud, for a crushed rock.
+    _crunch(t) {
+      const len = this.ctx.sampleRate * 0.18;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      // Noise in short bursts sounds like breaking stone.
+      for (let i = 0; i < len; i++) {
+        const grain = Math.floor(i / (this.ctx.sampleRate * 0.012)) % 2 === 0 ? 1 : 0.35;
+        data[i] = (Math.random() * 2 - 1) * grain * (1 - i / len);
+      }
+      const src = this.ctx.createBufferSource();
+      const filter = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1800, t);
+      filter.frequency.exponentialRampToValueAtTime(400, t + 0.18);
+      src.buffer = buf;
+      g.gain.setValueAtTime(0.35, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      src.connect(filter).connect(g).connect(this.ctx.destination);
+      src.start(t);
+      this._osc('sine', 140, 45, 0.25, 0.2, t);
+      this._osc('square', 70, 35, 0.06, 0.15, t);
     },
 
     // Blast: a noise burst with a deep drop.
@@ -853,6 +899,30 @@
       }
       ctx.globalAlpha = 1;
 
+      // With the crusher, the head shows two stone teeth in front.
+      if (isEffect('crusher') && state.phase !== 'start') {
+        const hp = this.getInterpolatedPos(segments[0], prevSegments[0], t);
+        const d = state.snake.direction;
+        const hx = hp.x + cellSize / 2 + d.x * cellSize * 0.36;
+        const hy = hp.y + cellSize / 2 + d.y * cellSize * 0.36;
+        const side = cellSize * 0.2;
+        const tooth = cellSize * 0.3;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = Config.POWERUPS.crusher.color;
+        ctx.lineWidth = 1;
+        for (const sgn of [-1, 1]) {
+          const bx = hx - d.y * side * sgn;
+          const by = hy + d.x * side * sgn;
+          ctx.beginPath();
+          ctx.moveTo(bx - d.y * tooth * 0.5, by + d.x * tooth * 0.5);
+          ctx.lineTo(bx + d.y * tooth * 0.5, by - d.x * tooth * 0.5);
+          ctx.lineTo(bx + d.x * tooth, by + d.y * tooth);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
       // A ring around the head shows that a shield charge is ready.
       if (perkLevel('shield') > 0 && state.phase !== 'start') {
         const headPos = this.getInterpolatedPos(segments[0], prevSegments[0], t);
@@ -958,17 +1028,215 @@
       const { x, y } = state.food.position;
       const cx = x * cellSize + cellSize / 2;
       const cy = y * cellSize + cellSize / 2;
-      const pulse = 1 + Math.sin(state.time * 4) * 0.08;
-      const r = cellSize * 0.35 * pulse;
-
-      // Soft glow
-      ctx.shadowColor = Config.COLORS.food;
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = Config.COLORS.food;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
+      const kind = state.food.kind || 'apple';
+      // A new food pops in, and then it bobs gently.
+      const pop = Math.min(1, (state.time - (state.food.born || 0)) / 0.35);
+      const scale = pop < 1 ? pop * (1.25 - 0.25 * pop) : 1 + Math.sin(state.time * 4) * 0.05;
+      const r = cellSize * 0.4 * scale;
+      const bob = Math.sin(state.time * 3) * cellSize * 0.04;
+      ctx.save();
+      ctx.translate(cx, cy + bob);
+      // Soft glow in the food's own color
+      ctx.shadowColor = Config.FOODS[kind].color;
+      ctx.shadowBlur = kind === 'golden' ? 14 + Math.sin(state.time * 6) * 4 : 6;
+      this.drawFoodKind(kind, r);
+      ctx.restore();
       ctx.shadowBlur = 0;
+    },
+
+    // Draws one food kind centered on the current origin with radius r.
+    drawFoodKind(kind, r) {
+      const leaf = (x, y, angle) => {
+        ctx.fillStyle = '#7FB069';
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * 0.28, r * 0.13, angle, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      const shine = (x, y, w, h) => {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, w, h, -0.6, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      ctx.lineCap = 'round';
+      if (kind === 'apple' || kind === 'golden') {
+        // A round apple with a dip at the top, a stem and a leaf.
+        ctx.fillStyle = Config.FOODS[kind].color;
+        ctx.beginPath();
+        ctx.arc(-r * 0.3, r * 0.08, r * 0.62, 0, Math.PI * 2);
+        ctx.arc(r * 0.3, r * 0.08, r * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#7A5C45';
+        ctx.lineWidth = Math.max(1.2, r * 0.12);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.45);
+        ctx.lineTo(r * 0.08, -r * 0.85);
+        ctx.stroke();
+        leaf(r * 0.32, -r * 0.72, -0.5);
+        shine(-r * 0.4, -r * 0.15, r * 0.16, r * 0.1);
+        if (kind === 'golden') {
+          // Sparkles around the golden apple.
+          ctx.fillStyle = '#FFFFFF';
+          const a = state.time * 2;
+          for (let k = 0; k < 3; k++) {
+            const t = a + (k * Math.PI * 2) / 3;
+            this.drawStar(Math.cos(t) * r * 1.05, Math.sin(t) * r * 1.05, r * 0.04, r * 0.16, 4);
+            ctx.fill();
+          }
+        }
+      } else if (kind === 'cherry') {
+        // Two cherries joined by their stems.
+        ctx.strokeStyle = '#7FB069';
+        ctx.lineWidth = Math.max(1.2, r * 0.1);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.4, r * 0.2);
+        ctx.quadraticCurveTo(-r * 0.2, -r * 0.5, r * 0.15, -r * 0.85);
+        ctx.moveTo(r * 0.4, r * 0.3);
+        ctx.quadraticCurveTo(r * 0.3, -r * 0.4, r * 0.15, -r * 0.85);
+        ctx.stroke();
+        ctx.fillStyle = Config.FOODS.cherry.color;
+        ctx.beginPath();
+        ctx.arc(-r * 0.4, r * 0.38, r * 0.4, 0, Math.PI * 2);
+        ctx.arc(r * 0.42, r * 0.48, r * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        shine(-r * 0.52, r * 0.25, r * 0.1, r * 0.06);
+        shine(r * 0.3, r * 0.35, r * 0.1, r * 0.06);
+      } else if (kind === 'grape') {
+        // A bunch of grapes in three rows with a leaf on top.
+        ctx.fillStyle = Config.FOODS.grape.color;
+        const g = r * 0.26;
+        const spots = [[-2, -1], [0, -1], [2, -1], [-1, 0.7], [1, 0.7], [0, 2.4]];
+        ctx.beginPath();
+        for (const [gx, gy] of spots) {
+          ctx.moveTo(gx * g * 0.95 + g, gy * g * 0.9 - g * 0.2);
+          ctx.arc(gx * g * 0.95, gy * g * 0.9 - g * 0.2, g, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        leaf(r * 0.15, -r * 0.75, 0.3);
+        shine(-r * 0.55, -r * 0.5, r * 0.08, r * 0.05);
+      } else if (kind === 'melon') {
+        // A watermelon slice: green rind, red flesh and black seeds.
+        ctx.fillStyle = Config.FOODS.melon.color;
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.3, r * 0.95, 0, Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#F2F0D8';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.3, r * 0.82, 0, Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#EC6F73';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.3, r * 0.72, 0, Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#3F3A3A';
+        for (const [sx, sy] of [[-0.35, 0], [0, 0.18], [0.35, 0], [-0.12, -0.12], [0.18, -0.12]]) {
+          ctx.beginPath();
+          ctx.ellipse(sx * r, sy * r, r * 0.05, r * 0.08, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (kind === 'orange') {
+        // An orange with a dimpled skin and a small leaf.
+        ctx.fillStyle = Config.FOODS.orange.color;
+        ctx.beginPath();
+        ctx.arc(0, r * 0.08, r * 0.78, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(180, 100, 40, 0.35)';
+        for (const [dx, dy] of [[-0.3, 0.3], [0.25, 0.4], [0.35, -0.05], [-0.05, 0.55], [-0.4, -0.1]]) {
+          ctx.beginPath();
+          ctx.arc(dx * r, dy * r, r * 0.05, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        leaf(r * 0.2, -r * 0.72, -0.4);
+        shine(-r * 0.32, -r * 0.2, r * 0.16, r * 0.09);
+      } else if (kind === 'strawberry') {
+        // A strawberry: a rounded heart shape, seeds and a green cap.
+        ctx.fillStyle = Config.FOODS.strawberry.color;
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.9);
+        ctx.bezierCurveTo(-r * 0.95, r * 0.2, -r * 0.8, -r * 0.6, 0, -r * 0.45);
+        ctx.bezierCurveTo(r * 0.8, -r * 0.6, r * 0.95, r * 0.2, 0, r * 0.9);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#FBE7A1';
+        for (const [dx, dy] of [[-0.3, -0.1], [0.3, -0.1], [0, 0.1], [-0.2, 0.35], [0.2, 0.35], [0, 0.6]]) {
+          ctx.beginPath();
+          ctx.ellipse(dx * r, dy * r, r * 0.04, r * 0.06, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#7FB069';
+        this.drawStar(0, -r * 0.5, r * 0.12, r * 0.38, 5);
+        ctx.fill();
+      } else if (kind === 'donut') {
+        // A donut with pink icing and sprinkles.
+        ctx.fillStyle = '#D9A066';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2, true);
+        ctx.fill('evenodd');
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = Config.FOODS.donut.color;
+        ctx.beginPath();
+        for (let k = 0; k <= 24; k++) {
+          const a = (k / 24) * Math.PI * 2;
+          const rr = r * (0.72 + Math.sin(k * 2.3) * 0.05);
+          if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath();
+        ctx.moveTo(r * 0.36, 0);
+        ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2, true);
+        ctx.fill('evenodd');
+        const sprinkle = ['#7FC4D8', '#F0C674', '#FFFFFF', '#8DBF7F'];
+        ctx.lineWidth = Math.max(1, r * 0.08);
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2 + 0.3;
+          const sx = Math.cos(a) * r * 0.55;
+          const sy = Math.sin(a) * r * 0.55;
+          ctx.strokeStyle = sprinkle[k % sprinkle.length];
+          ctx.beginPath();
+          ctx.moveTo(sx - Math.cos(a + 1.2) * r * 0.08, sy - Math.sin(a + 1.2) * r * 0.08);
+          ctx.lineTo(sx + Math.cos(a + 1.2) * r * 0.08, sy + Math.sin(a + 1.2) * r * 0.08);
+          ctx.stroke();
+        }
+      } else if (kind === 'cupcake') {
+        // A cupcake: a striped paper cup, swirled frosting and a cherry on top.
+        ctx.fillStyle = '#C9A27E';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.6, 0);
+        ctx.lineTo(r * 0.6, 0);
+        ctx.lineTo(r * 0.42, r * 0.85);
+        ctx.lineTo(-r * 0.42, r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = Math.max(1, r * 0.07);
+        ctx.beginPath();
+        for (const x of [-0.3, 0, 0.3]) {
+          ctx.moveTo(x * r * 1.1, r * 0.05);
+          ctx.lineTo(x * r * 0.85, r * 0.8);
+        }
+        ctx.stroke();
+        ctx.fillStyle = Config.FOODS.cupcake.color;
+        ctx.beginPath();
+        ctx.arc(-r * 0.35, -r * 0.05, r * 0.35, 0, Math.PI * 2);
+        ctx.arc(r * 0.35, -r * 0.05, r * 0.35, 0, Math.PI * 2);
+        ctx.arc(0, -r * 0.35, r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#D9506A';
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.82, r * 0.17, 0, Math.PI * 2);
+        ctx.fill();
+        shine(-r * 0.15, -r * 0.5, r * 0.12, r * 0.07);
+      }
     },
 
     drawPowerUp() {
@@ -1098,6 +1366,20 @@
         ctx.beginPath();
         ctx.arc(cx - b * 1.3, cy + b * 0.2, b * 0.25, 0, Math.PI * 2);
         ctx.fill();
+      } else if (type === 'crusher') {
+        // A stone hammer: a brown handle and a gray head.
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.6 + Math.sin(state.time * 5) * 0.15);
+        ctx.fillStyle = '#7A5C45';
+        ctx.fillRect(-r * 0.14, -r * 0.3, r * 0.28, r * 1.35);
+        ctx.fillStyle = color;
+        this.roundRect(-r * 0.8, -r * 0.85, r * 1.6, r * 0.7, r * 0.16);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(-r * 0.68, -r * 0.78, r * 1.36, r * 0.14);
+        ctx.restore();
       } else if (type === 'trim') {
         // Scissors: two crossed blades with round handles.
         ctx.strokeStyle = color;
@@ -1569,8 +1851,19 @@
     return state.powerUp.active && state.powerUp.activeType === type;
   }
 
+  function pickFoodKind() {
+    let roll = Math.random();
+    for (const kind of Object.keys(Config.FOODS)) {
+      roll -= Config.FOODS[kind].weight;
+      if (roll <= 0) return kind;
+    }
+    return 'apple';
+  }
+
   function spawnFood() {
     state.food.position = randomFreeCell();
+    state.food.kind = pickFoodKind();
+    state.food.born = state.time;
     // Start a new combo window. It is long enough to reach the food along the
     // shortest path, plus a few extra ticks.
     if (state.food.position) {
@@ -1585,7 +1878,11 @@
     let roll = Math.random();
     for (const type of Object.keys(Config.POWERUPS)) {
       roll -= Config.POWERUPS[type].weight;
-      if (roll <= 0) return type;
+      if (roll <= 0) {
+        // The crusher is useless without rocks, so it gives way to the star.
+        if (type === 'crusher' && state.rocks.length < Config.CRUSH_MIN_ROCKS) return 'double';
+        return type;
+      }
     }
     return 'double';
   }
@@ -1959,6 +2256,18 @@
       }
       state.snake.growPending = 0;
     }
+  }
+
+  // Crusher: the head grinds a rock to gravel. The rock is gone for good and
+  // gives points, with a crunch, flying stone chips and a small shake.
+  function eatRock(rockIndex) {
+    const rock = state.rocks.splice(rockIndex, 1)[0];
+    addPoints(Config.CRUSH_POINTS, rock, Config.POWERUPS.crusher.color);
+    burstAt(rock, Config.COLORS.rockShade, 10, 2);
+    burstAt(rock, Config.COLORS.rockLight, 8, 1.4);
+    state.shake = Math.max(state.shake, 0.35);
+    state.rocksCrushed++;
+    SoundFX.play('crunch');
   }
 
   // Magnet: food and berries near the head slide one cell toward it on each
@@ -2432,7 +2741,8 @@
       '<span class="score-line">Best: ' + state.highScore + '</span><br>' +
       '<span class="stat-line">Longest combo: x' + state.combo.best + '</span>' +
       (state.rival ? '<br><span class="stat-line">Rivals trapped: ' + state.rivalsTrapped + '</span>' : '') +
-      (monstersEnabled ? '<br><span class="stat-line">Monsters eaten: ' + state.monstersEaten + '</span>' : '');
+      (monstersEnabled ? '<br><span class="stat-line">Monsters eaten: ' + state.monstersEaten + '</span>' : '') +
+      (state.rocksCrushed > 0 ? '<br><span class="stat-line">Rocks crushed: ' + state.rocksCrushed + '</span>' : '');
   }
 
   // Endless mode: the head bit segment `index`. That segment and every segment
@@ -2536,10 +2846,13 @@
       return;
     }
 
-    // Rock collision
-    const rockIndex = ghost ? -1 : state.rocks.findIndex(r => r.x === newHead.x && r.y === newHead.y);
+    // Rock collision. With the crusher, the snake eats the rock for points.
+    const crusher = isEffect('crusher');
+    const rockIndex = (ghost && !crusher) ? -1 : state.rocks.findIndex(r => r.x === newHead.x && r.y === newHead.y);
     if (rockIndex !== -1) {
-      if (useShield()) {
+      if (crusher) {
+        eatRock(rockIndex);
+      } else if (useShield()) {
         // The shield breaks the rock and the snake keeps its full length.
         const rock = state.rocks.splice(rockIndex, 1)[0];
         spawnParticles(rock.x * cellSize + cellSize / 2, rock.y * cellSize + cellSize / 2,
@@ -2602,7 +2915,8 @@
       // the snake faster.
       const multiplier = isEffect('double') ? 2 : 1;
       const bonus = registerCombo();
-      const points = (1 + bonus + perkLevel('sweetTooth')) * multiplier;
+      const base = Config.FOODS[state.food.kind].points || 1;
+      const points = (base + bonus + perkLevel('sweetTooth')) * multiplier;
       state.score += points;
       state.speedScore += multiplier;
       state.foodsEaten++;
@@ -2618,7 +2932,8 @@
       // Eat particles
       const fx = state.food.position.x * cellSize + cellSize / 2;
       const fy = state.food.position.y * cellSize + cellSize / 2;
-      spawnParticles(fx, fy, Config.COLORS.food, 10, 1);
+      const foodColor = Config.FOODS[state.food.kind].color;
+      spawnParticles(fx, fy, foodColor, state.food.kind === 'golden' ? 22 : 10, 1);
 
       SoundFX.play('eat');
       maybeSpawnRock();
