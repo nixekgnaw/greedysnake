@@ -72,6 +72,10 @@
   const overlayScore = document.getElementById('overlay-score');
   const scoreDisplay = document.getElementById('score-display');
   const highScoreDisplay = document.getElementById('high-score-display');
+  const pauseButton = document.getElementById('pause-button');
+
+  // Touch devices get "Tap" wording in the pause message instead of keyboard hints.
+  const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
 
   let cellSize = 0;
   let canvasLogicalSize = 0;
@@ -141,13 +145,8 @@
       }
 
       if (key === 'Escape' || key === 'p' || key === 'P') {
-        if (state.phase === 'playing') {
-          state.phase = 'paused';
-          showOverlay('Paused', 'Press Esc or P to Resume');
-          return;
-        } else if (state.phase === 'paused') {
-          state.phase = 'playing';
-          hideOverlay();
+        if (state.phase === 'playing' || state.phase === 'paused') {
+          togglePause();
           return;
         }
       }
@@ -542,11 +541,48 @@
     spawnFood();
     state.phase = 'playing';
     hideOverlay();
+    updatePauseButton();
     SoundFX.play('start');
+  }
+
+  // ============================================================
+  // Pause
+  // ============================================================
+  function pauseGame() {
+    if (state.phase !== 'playing') return;
+    state.phase = 'paused';
+    const message = isTouchDevice ? 'Tap to Resume' : 'Press Esc or P to Resume';
+    showOverlay('Paused', message);
+    updatePauseButton();
+  }
+
+  function resumeGame() {
+    if (state.phase !== 'paused') return;
+    state.phase = 'playing';
+    hideOverlay();
+    updatePauseButton();
+  }
+
+  function togglePause() {
+    if (state.phase === 'playing') {
+      pauseGame();
+    } else if (state.phase === 'paused') {
+      resumeGame();
+    }
+  }
+
+  // The pause button is shown only while a game is running or paused.
+  function updatePauseButton() {
+    const inGame = state.phase === 'playing' || state.phase === 'paused';
+    pauseButton.classList.toggle('hidden', !inGame);
+    const paused = state.phase === 'paused';
+    pauseButton.dataset.state = paused ? 'paused' : 'playing';
+    pauseButton.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
   }
 
   function gameOver() {
     state.phase = 'gameover';
+    updatePauseButton();
     if (state.score > state.highScore) {
       state.highScore = state.score;
       localStorage.setItem('snakeHighScore', String(state.highScore));
@@ -650,11 +686,11 @@
     overlayTitle.textContent = title;
     overlayMessage.textContent = message;
     overlayScore.classList.add('hidden');
-    overlay.classList.remove('hidden');
+    overlay.classList.remove('faded');
   }
 
   function hideOverlay() {
-    overlay.classList.add('hidden');
+    overlay.classList.add('faded');
   }
 
   // ============================================================
@@ -713,6 +749,30 @@
         startGame();
       }
     });
+
+    pauseButton.addEventListener('click', () => {
+      togglePause();
+      // Remove focus so that Space or Enter does not press the button again.
+      pauseButton.blur();
+    });
+
+    // While the game is paused, tapping or clicking the overlay resumes it.
+    // touchend handles phone taps directly and calls preventDefault() so the
+    // follow-up synthetic click does not fire a second time.
+    function handleOverlayTap(e) {
+      if (state.phase !== 'paused') return;
+      if (e.type === 'touchend') e.preventDefault();
+      resumeGame();
+    }
+    overlay.addEventListener('click', handleOverlayTap);
+    overlay.addEventListener('touchend', handleOverlayTap, { passive: false });
+
+    // Pause automatically when the tab is hidden or the window loses focus,
+    // so the snake does not keep moving while the player is away.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseGame();
+    });
+    window.addEventListener('blur', pauseGame);
 
     Input.init();
     SoundFX.init();
