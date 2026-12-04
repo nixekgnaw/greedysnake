@@ -24,7 +24,10 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 - Wrapping edges: the snake passes through the board edges, which are marked with a dashed border
 - Smooth interpolated movement at 60fps
 - Particle effects on eat and death
-- Double-score power-up (gold star)
+- Combo chains: eat the next food before the combo bar at the bottom runs out to raise the combo. Each food in a chain gives up to 3 extra points. The combo does not make the snake faster
+- Rocks: after 8 foods, a new rock appears every 4 foods, up to 14 rocks. A rock never appears near the head or in its straight path. In Normal mode a rock ends the game. In Endless mode the rock breaks and the snake loses its back half
+- Three power-ups: the gold star doubles the score, the blue clock slows the snake down, and the purple ghost lets the snake pass through rocks and its own body. A power-up blinks before it disappears from the board
+- Floating "+points" text, a "New best!" message and the longest combo on the game over screen
 - Web Audio API synthesized sound effects
 - Speed progression every 5 points
 - High score saved in localStorage, separately for each mode

@@ -17,6 +17,25 @@
     POWERUP_EFFECT_MS: 8000,
     PARTICLE_MAX: 100,
     INITIAL_LENGTH: 3,
+    // Combo: eating the next food within the combo window raises the combo.
+    // The window is the shortest path to the new food plus this many ticks.
+    COMBO_SLACK_TICKS: 6,
+    // Extra points per food at combo 2, 3 and 4 or more.
+    COMBO_MAX_BONUS: 3,
+    // Rocks: a rock appears every ROCK_EVERY foods, starting at ROCK_START foods.
+    ROCK_START: 8,
+    ROCK_EVERY: 4,
+    ROCK_MAX: 14,
+    // Rocks never appear closer than this many cells to the head.
+    ROCK_SAFE_DISTANCE: 4,
+    // The slow power-up multiplies the tick interval by this factor.
+    SLOW_FACTOR: 1.6,
+    // Each power-up type has its own color, timer label and spawn weight.
+    POWERUPS: {
+      double: { color: '#F0C674', label: 'x2', weight: 0.45 },
+      slow: { color: '#8FB8DE', label: 'SLOW', weight: 0.3 },
+      ghost: { color: '#B8A9C9', label: 'GHOST', weight: 0.25 },
+    },
     COLORS: {
       background: '#F5F0EB',
       snake: { head: '#D4A0A0', body: '#E8C4C4', glow: '#FFD700' },
@@ -27,6 +46,10 @@
       overlay: 'rgba(245, 240, 235, 0.85)',
       grid: 'rgba(200, 190, 180, 0.15)',
       border: '#C9B3AE',
+      rock: '#A99A9C',
+      rockShade: '#8E7F82',
+      rockLight: '#C7BBBC',
+      combo: '#E39A7B',
     },
     // localStorage keys for the best score of each mode. The normal mode keeps
     // the original key so that existing high scores are preserved.
@@ -52,6 +75,8 @@
       mode: selectedMode,
       score: 0,
       highScore: loadHighScore(selectedMode),
+      // The best score when this game started. It is used to announce a new record.
+      startBest: loadHighScore(selectedMode),
       snake: {
         segments: [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }],
         direction: { x: 1, y: 0 },
@@ -61,10 +86,26 @@
       food: { position: null },
       powerUp: {
         position: null,
+        // The type of the power-up on the board: "double", "slow" or "ghost".
+        type: 'double',
         despawnTimer: 0,
         active: false,
+        // The type of the power-up whose effect is running.
+        activeType: null,
         effectTimer: 0,
       },
+      rocks: [],
+      foodsEaten: 0,
+      combo: {
+        count: 0,
+        best: 0,
+        // Ticks left to eat the current food and keep the combo going.
+        ticksLeft: 0,
+        window: 0,
+        // Size boost for the combo label right after the combo goes up.
+        pop: 0,
+      },
+      floatTexts: [],
       particles: [],
       tickInterval: Config.BASE_TICK_MS,
       // Points earned since the speed was last reset. The speed is derived from
@@ -237,6 +278,8 @@
         case 'cut': this._cut(t); break;
         case 'tick': this._tick(t); break;
         case 'start': this._start(t); break;
+        case 'combo': this._combo(t); break;
+        case 'rock': this._rock(t); break;
       }
     },
 
@@ -295,6 +338,19 @@
       src.start(t);
     },
 
+    // Combo: a short note whose pitch rises with the combo count.
+    _combo(t) {
+      const step = Math.min(state.combo.count, 8);
+      const f = 520 * Math.pow(2, step / 12 * 2);
+      this._osc('triangle', f, f * 1.5, 0.08, 0.12, t + 0.04);
+    },
+
+    // Rock crash in endless mode: a low thud.
+    _rock(t) {
+      this._osc('sine', 160, 50, 0.25, 0.25, t);
+      this._osc('square', 90, 40, 0.05, 0.2, t);
+    },
+
     _start(t) {
       const notes = [523, 659, 784]; // C5 E5 G5
       notes.forEach((f, i) => {
@@ -323,6 +379,26 @@
     }
     if (state.particles.length > Config.PARTICLE_MAX) {
       state.particles.splice(0, state.particles.length - Config.PARTICLE_MAX);
+    }
+  }
+
+  // Floating text, such as "+3", rises from a cell and fades out.
+  function spawnFloatText(cell, text, color) {
+    state.floatTexts.push({
+      x: cell.x * cellSize + cellSize / 2,
+      y: cell.y * cellSize + cellSize / 2,
+      text: text,
+      color: color,
+      life: 1,
+    });
+  }
+
+  function updateFloatTexts() {
+    for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+      const f = state.floatTexts[i];
+      f.y -= 0.6;
+      f.life -= 0.018;
+      if (f.life <= 0) state.floatTexts.splice(i, 1);
     }
   }
 
@@ -393,10 +469,12 @@
         const b = lerp(160, 196, ratio);
         ctx.fillStyle = 'rgb(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ')';
         ctx.globalAlpha = 1 - ratio * 0.25;
+        // A ghost snake is see-through.
+        if (isEffect('ghost')) ctx.globalAlpha *= 0.45;
 
-        // Power-up glow
+        // Power-up glow in the color of the active power-up
         if (state.powerUp.active && i % 2 === 0) {
-          ctx.shadowColor = Config.COLORS.snake.glow;
+          ctx.shadowColor = Config.POWERUPS[state.powerUp.activeType].color;
           ctx.shadowBlur = 6 + Math.sin(state.time * 6) * 3;
         }
 
@@ -449,16 +527,78 @@
       const cy = y * cellSize + cellSize / 2;
       const pulse = 1 + Math.sin(state.time * 5) * 0.15;
       const r = cellSize * 0.38 * pulse;
+      const color = Config.POWERUPS[pu.type].color;
+
+      // The power-up blinks during its last 1.5 seconds on the board.
+      if (pu.despawnTimer < 1500 && Math.floor(state.time * 8) % 2 === 0) return;
 
       // Glow
-      ctx.shadowColor = Config.COLORS.powerUp;
+      ctx.shadowColor = color;
       ctx.shadowBlur = 12;
-      ctx.fillStyle = Config.COLORS.powerUp;
+      ctx.fillStyle = color;
 
-      // Star shape
-      this.drawStar(cx, cy, r * 0.5, r, 5);
-      ctx.fill();
+      if (pu.type === 'double') {
+        // Star shape
+        this.drawStar(cx, cy, r * 0.5, r, 5);
+        ctx.fill();
+      } else if (pu.type === 'slow') {
+        // Clock face with two hands
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = Math.max(1.5, cellSize * 0.08);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx, cy - r * 0.55);
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + r * 0.4, cy);
+        ctx.stroke();
+      } else {
+        // Ghost: a rounded top, a wavy bottom and two eyes
+        const w = r * 0.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy - r * 0.1, w, Math.PI, 0);
+        ctx.lineTo(cx + w, cy + r * 0.75);
+        for (let k = 0; k < 3; k++) {
+          const x0 = cx + w - (k * 2 * w) / 3;
+          ctx.quadraticCurveTo(x0 - w / 3, cy + r * 0.35, x0 - (2 * w) / 3, cy + r * 0.75);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(cx - w * 0.38, cy - r * 0.15, r * 0.15, 0, Math.PI * 2);
+        ctx.arc(cx + w * 0.38, cy - r * 0.15, r * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.shadowBlur = 0;
+    },
+
+    // Rocks are rounded stones with a darker base and a light highlight.
+    drawRocks() {
+      for (const rock of state.rocks) {
+        const x = rock.x * cellSize;
+        const y = rock.y * cellSize;
+        // A new rock grows into place over its first half second.
+        const grow = Math.min(1, (state.time - rock.born) / 0.5);
+        const s = cellSize * (0.5 + 0.5 * grow);
+        const ox = x + (cellSize - s) / 2;
+        const oy = y + (cellSize - s) / 2;
+        ctx.fillStyle = Config.COLORS.rockShade;
+        this.roundRect(ox + 1, oy + 2, s - 2, s - 2, s * 0.35);
+        ctx.fill();
+        ctx.fillStyle = Config.COLORS.rock;
+        this.roundRect(ox + 1, oy + 1, s - 2, s - 4, s * 0.35);
+        ctx.fill();
+        ctx.fillStyle = Config.COLORS.rockLight;
+        ctx.beginPath();
+        ctx.ellipse(ox + s * 0.36, oy + s * 0.32, s * 0.14, s * 0.09, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     },
 
     drawStar(cx, cy, innerR, outerR, points) {
@@ -495,13 +635,43 @@
 
       ctx.fillStyle = 'rgba(200, 190, 180, 0.3)';
       ctx.fillRect(bx, by, barW, barH);
-      ctx.fillStyle = Config.COLORS.powerUp;
+      const info = Config.POWERUPS[state.powerUp.activeType];
+      ctx.fillStyle = info.color;
       ctx.fillRect(bx, by, barW * remaining, barH);
 
       ctx.fillStyle = Config.COLORS.text;
       ctx.font = '11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('x2', canvasLogicalSize / 2, by + barH + 14);
+      ctx.fillText(info.label, canvasLogicalSize / 2, by + barH + 14);
+    },
+
+    // The combo label and a bar that shows how much of the combo window is left.
+    drawCombo() {
+      const combo = state.combo;
+      if (state.phase === 'start' || combo.count < 2 || combo.ticksLeft <= 0) return;
+      const cx = canvasLogicalSize / 2;
+      const by = canvasLogicalSize - 12;
+      const barW = canvasLogicalSize * 0.22;
+      const remaining = combo.ticksLeft / combo.window;
+      ctx.fillStyle = 'rgba(200, 190, 180, 0.3)';
+      ctx.fillRect(cx - barW / 2, by, barW, 3);
+      ctx.fillStyle = Config.COLORS.combo;
+      ctx.fillRect(cx - barW / 2, by, barW * remaining, 3);
+      const pop = 1 + Math.max(0, combo.pop) * 0.4;
+      ctx.font = 'bold ' + Math.round(13 * pop) + 'px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('COMBO x' + combo.count, cx, by - 5);
+    },
+
+    drawFloatTexts() {
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 15px "Segoe UI", sans-serif';
+      for (const f of state.floatTexts) {
+        ctx.globalAlpha = Math.min(1, f.life * 1.5);
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
     },
 
     // The snake wraps through the edges, but the edges are still drawn so that
@@ -544,12 +714,15 @@
     render() {
       this.drawBackground();
       this.drawGrid();
+      this.drawRocks();
       this.drawFood();
       this.drawPowerUp();
       this.drawSnake();
       this.drawParticles();
       this.drawBorder();
       this.drawPowerUpTimer();
+      this.drawCombo();
+      this.drawFloatTexts();
       this.drawModeIndicator();
       this.drawMuteIndicator();
       this.drawHUD();
@@ -561,42 +734,107 @@
   // ============================================================
   // Game Logic
   // ============================================================
+  function cellKey(c) { return c.x + ',' + c.y; }
+
+  // Every cell that holds the snake, the food, a power-up or a rock.
+  function occupiedCells() {
+    const occupied = new Set(state.snake.segments.map(cellKey));
+    if (state.food.position) occupied.add(cellKey(state.food.position));
+    if (state.powerUp.position) occupied.add(cellKey(state.powerUp.position));
+    for (const rock of state.rocks) occupied.add(cellKey(rock));
+    return occupied;
+  }
+
+  // Returns a random free cell that passes the optional filter, or null.
+  function randomFreeCell(filter) {
+    const occupied = occupiedCells();
+    const free = [];
+    for (let y = 0; y < Config.GRID_ROWS; y++) {
+      for (let x = 0; x < Config.GRID_COLS; x++) {
+        const c = { x: x, y: y };
+        if (!occupied.has(cellKey(c)) && (!filter || filter(c))) free.push(c);
+      }
+    }
+    if (free.length === 0) return null;
+    return free[Math.floor(Math.random() * free.length)];
+  }
+
+  // The number of moves between two cells on a board whose edges wrap.
+  function wrapDistance(a, b) {
+    const dx = Math.abs(a.x - b.x);
+    const dy = Math.abs(a.y - b.y);
+    return Math.min(dx, Config.GRID_COLS - dx) + Math.min(dy, Config.GRID_ROWS - dy);
+  }
+
+  function isEffect(type) {
+    return state.powerUp.active && state.powerUp.activeType === type;
+  }
+
   function spawnFood() {
-    const occupied = new Set(state.snake.segments.map(s => s.x + ',' + s.y));
-    if (state.powerUp.position) occupied.add(state.powerUp.position.x + ',' + state.powerUp.position.y);
-    const totalCells = Config.GRID_COLS * Config.GRID_ROWS;
-    if (occupied.size >= totalCells) return; // Grid is full
-    let pos;
-    let tries = 0;
-    do {
-      pos = {
-        x: Math.floor(Math.random() * Config.GRID_COLS),
-        y: Math.floor(Math.random() * Config.GRID_ROWS),
-      };
-      tries++;
-    } while (occupied.has(pos.x + ',' + pos.y) && tries < 100);
-    if (tries >= 100) return;
-    state.food.position = pos;
+    state.food.position = randomFreeCell();
+    // Start a new combo window. It is long enough to reach the food along the
+    // shortest path, plus a few extra ticks.
+    if (state.food.position) {
+      const head = state.snake.segments[0];
+      state.combo.window = wrapDistance(head, state.food.position) + Config.COMBO_SLACK_TICKS;
+      state.combo.ticksLeft = state.combo.window;
+    }
+  }
+
+  function pickPowerUpType() {
+    let roll = Math.random();
+    for (const type of Object.keys(Config.POWERUPS)) {
+      roll -= Config.POWERUPS[type].weight;
+      if (roll <= 0) return type;
+    }
+    return 'double';
   }
 
   function maybeSpawnPowerUp() {
     if (state.powerUp.position || state.powerUp.active) return;
     if (Math.random() > Config.POWERUP_SPAWN_CHANCE) return;
-    const occupied = new Set(state.snake.segments.map(s => s.x + ',' + s.y));
-    if (state.food.position) occupied.add(state.food.position.x + ',' + state.food.position.y);
-    let pos;
-    let tries = 0;
-    do {
-      pos = {
-        x: Math.floor(Math.random() * Config.GRID_COLS),
-        y: Math.floor(Math.random() * Config.GRID_ROWS),
-      };
-      tries++;
-    } while (occupied.has(pos.x + ',' + pos.y) && tries < 50);
-    if (tries >= 50) return;
+    const pos = randomFreeCell();
+    if (!pos) return;
     state.powerUp.position = pos;
+    state.powerUp.type = pickPowerUpType();
     state.powerUp.despawnTimer = Config.POWERUP_DESPAWN_MIN +
       Math.random() * (Config.POWERUP_DESPAWN_MAX - Config.POWERUP_DESPAWN_MIN);
+  }
+
+  // Adds a rock away from the head and out of the snake's straight path, so a
+  // new rock never appears right in front of the player.
+  function maybeSpawnRock() {
+    const n = state.foodsEaten;
+    if (n < Config.ROCK_START || (n - Config.ROCK_START) % Config.ROCK_EVERY !== 0) return;
+    if (state.rocks.length >= Config.ROCK_MAX) return;
+    const head = state.snake.segments[0];
+    const dir = state.snake.direction;
+    const pos = randomFreeCell((c) => {
+      if (wrapDistance(c, head) < Config.ROCK_SAFE_DISTANCE) return false;
+      const inRow = dir.x !== 0 && c.y === head.y;
+      const inCol = dir.y !== 0 && c.x === head.x;
+      return !inRow && !inCol;
+    });
+    if (!pos) return;
+    state.rocks.push({ x: pos.x, y: pos.y, born: state.time });
+  }
+
+  // Called after each food. A food eaten inside the combo window raises the
+  // combo, and a higher combo gives more extra points.
+  function registerCombo() {
+    const combo = state.combo;
+    combo.count = combo.ticksLeft > 0 ? combo.count + 1 : 1;
+    combo.best = Math.max(combo.best, combo.count);
+    if (combo.count >= 2) {
+      combo.pop = 1;
+      SoundFX.play('combo');
+    }
+    return Math.min(combo.count - 1, Config.COMBO_MAX_BONUS);
+  }
+
+  function resetCombo() {
+    state.combo.count = 0;
+    state.combo.ticksLeft = 0;
   }
 
   function startGame() {
@@ -646,6 +884,9 @@
   function gameOver() {
     state.phase = 'gameover';
     updatePauseButton();
+    // The best score is saved as soon as it is reached, so compare against the
+    // best score from before this game to know whether this game set a record.
+    const newRecord = state.score > state.startBest;
     if (state.score > state.highScore) {
       state.highScore = state.score;
       localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
@@ -667,27 +908,40 @@
     showOverlay('Game Over', startMessage(), true);
     overlayScore.classList.remove('hidden');
     overlayScore.innerHTML =
+      (newRecord ? '<span class="new-record">New best!</span><br>' : '') +
       '<span class="score-line">Score: ' + state.score + '</span><br>' +
-      '<span class="score-line">Best: ' + state.highScore + '</span>';
+      '<span class="score-line">Best: ' + state.highScore + '</span><br>' +
+      '<span class="stat-line">Longest combo: x' + state.combo.best + '</span>';
   }
 
   // Endless mode: the head bit segment `index`. That segment and every segment
   // behind it are removed, and the game continues with the shorter snake.
   // The score drops to match the new length, and the speed returns to the
   // starting speed.
-  function cutSnake(index) {
+  function cutSnake(index, sound) {
     const removed = state.snake.segments.splice(index);
     // After this tick the head moves forward and the last segment is dropped,
     // so the snake will be `index` segments long.
     state.score = Math.max(0, index - Config.INITIAL_LENGTH);
     state.speedScore = 0;
     state.tickInterval = Config.BASE_TICK_MS;
+    resetCombo();
     for (const seg of removed) {
       const px = seg.x * cellSize + cellSize / 2;
       const py = seg.y * cellSize + cellSize / 2;
       spawnParticles(px, py, Config.COLORS.snake.body, 3, 1.2);
     }
-    SoundFX.play('cut');
+    SoundFX.play(sound || 'cut');
+  }
+
+  // Endless mode: the head crashed into a rock. The rock breaks, and the snake
+  // loses its back half with the same score and speed rules as a bite.
+  function crashIntoRock(rockIndex) {
+    const rock = state.rocks.splice(rockIndex, 1)[0];
+    spawnParticles(rock.x * cellSize + cellSize / 2, rock.y * cellSize + cellSize / 2,
+      Config.COLORS.rock, 14, 1.6);
+    const len = state.snake.segments.length;
+    cutSnake(Math.max(Config.INITIAL_LENGTH, Math.floor(len / 2)), 'rock');
   }
 
   function gameTick() {
@@ -712,12 +966,31 @@
       y: (head.y + snake.direction.y + Config.GRID_ROWS) % Config.GRID_ROWS,
     };
 
+    // The combo window counts down one tick per move.
+    if (state.combo.ticksLeft > 0) {
+      state.combo.ticksLeft--;
+      if (state.combo.ticksLeft === 0) state.combo.count = 0;
+    }
+
+    // A ghost snake passes through rocks and through its own body.
+    const ghost = isEffect('ghost');
+
+    // Rock collision
+    const rockIndex = ghost ? -1 : state.rocks.findIndex(r => r.x === newHead.x && r.y === newHead.y);
+    if (rockIndex !== -1) {
+      if (state.mode !== 'endless') {
+        gameOver();
+        return;
+      }
+      crashIntoRock(rockIndex);
+    }
+
     // Self-collision check.
     // The tail moves away on this tick unless the snake eats, so the cell the
     // tail is leaving is free. Only include the tail when the snake will grow.
     const willGrow = state.food.position !== null &&
       newHead.x === state.food.position.x && newHead.y === state.food.position.y;
-    const checkLength = willGrow ? snake.segments.length : snake.segments.length - 1;
+    const checkLength = ghost ? 0 : (willGrow ? snake.segments.length : snake.segments.length - 1);
     for (let i = 0; i < checkLength; i++) {
       if (snake.segments[i].x === newHead.x && snake.segments[i].y === newHead.y) {
         if (state.mode === 'endless') {
@@ -733,9 +1006,17 @@
 
     // Food collision
     if (state.food.position && newHead.x === state.food.position.x && newHead.y === state.food.position.y) {
-      const points = state.powerUp.active ? 2 : 1;
+      // The double power-up doubles the base point and the combo bonus.
+      // The speed follows the base points only, so a long combo does not make
+      // the snake faster.
+      const multiplier = isEffect('double') ? 2 : 1;
+      const bonus = registerCombo();
+      const points = (1 + bonus) * multiplier;
       state.score += points;
-      state.speedScore += points;
+      state.speedScore += multiplier;
+      state.foodsEaten++;
+      spawnFloatText(state.food.position, '+' + points,
+        bonus > 0 ? Config.COLORS.combo : Config.COLORS.text);
       // Save a new best score at once. An endless game never reaches the game
       // over screen, and a later bite can lower the score again.
       if (state.score > state.highScore) {
@@ -749,6 +1030,7 @@
       spawnParticles(fx, fy, Config.COLORS.food, 10, 1);
 
       SoundFX.play('eat');
+      maybeSpawnRock();
       spawnFood();
       maybeSpawnPowerUp();
 
@@ -766,9 +1048,12 @@
     if (state.powerUp.position && newHead.x === state.powerUp.position.x && newHead.y === state.powerUp.position.y) {
       const px = state.powerUp.position.x * cellSize + cellSize / 2;
       const py = state.powerUp.position.y * cellSize + cellSize / 2;
-      spawnParticles(px, py, Config.COLORS.powerUp, 15, 1.2);
+      spawnParticles(px, py, Config.POWERUPS[state.powerUp.type].color, 15, 1.2);
+      spawnFloatText(state.powerUp.position, Config.POWERUPS[state.powerUp.type].label,
+        Config.COLORS.text);
       state.powerUp.position = null;
       state.powerUp.active = true;
+      state.powerUp.activeType = state.powerUp.type;
       state.powerUp.effectTimer = Config.POWERUP_EFFECT_MS;
       SoundFX.play('powerup');
     }
@@ -826,12 +1111,15 @@
 
     if (state.phase === 'playing') {
       state.tickAccumulator += dt;
-      while (state.tickAccumulator >= state.tickInterval) {
-        state.tickAccumulator -= state.tickInterval;
+      // The slow power-up stretches every tick.
+      const interval = () => state.tickInterval * (isEffect('slow') ? Config.SLOW_FACTOR : 1);
+      while (state.tickAccumulator >= interval()) {
+        state.tickAccumulator -= interval();
         gameTick();
         if (state.phase !== 'playing') break;
       }
-      state.snake.interpolation = state.tickAccumulator / state.tickInterval;
+      state.snake.interpolation = Math.min(1, state.tickAccumulator / interval());
+      state.combo.pop = Math.max(0, state.combo.pop - dt / 250);
 
       // Power-up despawn timer
       if (state.powerUp.position) {
@@ -846,12 +1134,14 @@
         state.powerUp.effectTimer -= dt;
         if (state.powerUp.effectTimer <= 0) {
           state.powerUp.active = false;
+          state.powerUp.activeType = null;
           state.powerUp.effectTimer = 0;
         }
       }
     }
 
     updateParticles();
+    updateFloatTexts();
     Renderer.render();
   }
 
