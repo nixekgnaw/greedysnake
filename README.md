@@ -16,6 +16,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 | Choose mode | Left / Right arrow on the start screen | Tap a mode button |
 | Start / Restart | Space / Enter | Tap |
 | Boost | Space, Shift or B | Boost button under the board |
+| Choose a board | Up / Down on the start screen | Board button |
 | Rival on or off | R on the start screen | Rival snake button |
 | Pick a perk (Endless) | 1, 2, 3, or arrows and Enter | Tap a perk |
 | Pause / Resume | Esc / P, or the pause button | Pause button, then tap to resume |
@@ -30,6 +31,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 - Combo chains: eat the next food before the combo bar at the bottom runs out to raise the combo. Each food in a chain gives up to 3 extra points. The combo does not make the snake faster
 - Rocks: after 8 foods, a new rock appears every 4 foods, up to 14 rocks. A rock never appears near the head or in its straight path. In Normal mode a rock ends the game. In Endless mode the rock breaks and the snake loses its back half
 - Three power-ups: the gold star doubles the score, the blue clock slows the snake down, and the purple ghost lets the snake pass through rocks and its own body. A power-up blinks before it disappears from the board
+- Four boards: Open, Twin Walls, Ring and Fortress. The hand-made boards have walls and colored portals. A snake that enters a portal comes out of the portal with the same color and keeps its direction. Walls never break. A wall ends a Normal game. In Endless mode the snake loses its back half and turns around
 - Rival snake: a computer-controlled snake with eyes races you for the food. When it takes the food, your combo ends. When it runs into your body, it is trapped and breaks into gold crumbs worth 1 point each, then returns after 5 seconds. Running into the rival ends a Normal game. In Endless mode you lose your back half and the rival is knocked out. The rival can be turned off on the start screen
 - Boost: give up your last segment for 8 moves at double speed. Use it to reach the food before the rival does
 - Endless perks: after every 10 foods in Endless mode, the game pauses and offers three perks. A perk lasts for the rest of the game. The perks are Shield (ignore one bite or rock crash), Long Charge, Rock Breaker, Long Fuse, Lucky Charm, Sweet Tooth and Easy Pace. Pick one with a tap, or with the 1, 2 and 3 keys

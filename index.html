@@ -27,17 +27,23 @@
         <div id="mode-select" role="group" aria-label="Game mode">
           <button class="mode-button" type="button" data-mode="normal" aria-pressed="true">
             <span class="mode-name">Normal</span>
-            <span class="mode-hint">Biting yourself or a rock ends the game</span>
+            <span class="mode-hint">Any crash ends the game</span>
           </button>
           <button class="mode-button" type="button" data-mode="endless" aria-pressed="false">
             <span class="mode-name">Endless</span>
-            <span class="mode-hint">Bites and rocks cut the tail instead</span>
+            <span class="mode-hint">Crashes cut the tail instead</span>
           </button>
         </div>
-        <!-- Turns the computer-controlled rival snake on or off. -->
-        <button id="rival-toggle" type="button" aria-pressed="true">
-          Rival snake: <span class="rival-state">On</span>
-        </button>
+        <div id="option-row">
+          <!-- Cycles through the level layouts. -->
+          <button id="level-button" class="option-button" type="button">
+            Board: <span class="level-name">Open</span>
+          </button>
+          <!-- Turns the computer-controlled rival snake on or off. -->
+          <button id="rival-toggle" class="option-button" type="button" aria-pressed="true">
+            Rival: <span class="rival-state">On</span>
+          </button>
+        </div>
         <!-- Endless mode fills this list with three perk buttons every ten foods. -->
         <div id="perk-select" class="hidden" role="group" aria-label="Choose a perk"></div>
         <p id="overlay-score" class="hidden"></p>

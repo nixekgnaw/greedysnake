@@ -54,6 +54,11 @@
       rival: { head: '#6F9C9E', body: '#A7C7C5', eye: '#3F5A5C' },
       crumb: '#E0B66C',
       boost: '#E39A7B',
+      wall: '#B7A6A2',
+      wallShade: '#9E8D89',
+      wallLight: '#CDBFBB',
+      // Each portal pair gets the next color in this list.
+      portals: ['#9C8AA8', '#E0A86C', '#7FB7A4'],
       perk: '#9C8AA8',
     },
     // localStorage keys for the best score of each mode. The normal mode keeps
@@ -98,6 +103,128 @@
     },
   };
 
+  // ============================================================
+  // Levels
+  // ============================================================
+  // Each hand-made level is a 20 by 20 map. "#" is a wall. A matching upper and
+  // lower case letter, such as "A" and "a", form a portal pair. The player
+  // starts on row 10 moving right, and the rival starts on row 3, so those
+  // cells stay free in every map.
+  const LEVELS = [
+    { id: 'open', name: 'Open', map: null },
+    {
+      id: 'twin', name: 'Twin Walls',
+      map: [
+        '....................',
+        '....................',
+        '......#......#......',
+        '......#......#......',
+        '......#......#.....A',
+        '......#......#......',
+        'B.....#......#......',
+        '......#......#......',
+        '......#......#......',
+        '....................',
+        '....................',
+        '......#......#......',
+        '......#......#......',
+        '......#......#.....b',
+        '......#......#......',
+        'a.....#......#......',
+        '......#......#......',
+        '......#......#......',
+        '....................',
+        '....................',
+      ],
+    },
+    {
+      id: 'ring', name: 'Ring',
+      map: [
+        '....................',
+        '....................',
+        '.................a..',
+        '....................',
+        '....................',
+        '.....####..####.....',
+        '.....#........#.....',
+        '.....#......B.#.....',
+        '.....#........#.....',
+        '....................',
+        '....................',
+        '.....#........#.....',
+        '.....#..A.....#.....',
+        '.....#........#.....',
+        '.....####..####.....',
+        '....................',
+        '....................',
+        '..b.................',
+        '....................',
+        '....................',
+      ],
+    },
+    {
+      id: 'fortress', name: 'Fortress',
+      map: [
+        '##########B#########',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '#...##........##...#',
+        '#...##........##...#',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        'A..................a',
+        '#..................#',
+        '#..................#',
+        '#...##........##...#',
+        '#...##........##...#',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '##########b#########',
+      ],
+    },
+  ];
+
+  // Turns a level map into a set of wall cells and a list of portal pairs.
+  function parseLevel(level) {
+    const walls = new Set();
+    const wallCells = [];
+    const ends = {};
+    if (level.map) {
+      level.map.forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) {
+          const ch = row[x];
+          if (ch === '#') {
+            walls.add(x + ',' + y);
+            wallCells.push({ x: x, y: y });
+          } else if (/[A-Za-z]/.test(ch)) {
+            const id = ch.toUpperCase();
+            ends[id] = ends[id] || {};
+            ends[id][ch === id ? 'a' : 'b'] = { x: x, y: y };
+          }
+        }
+      });
+    }
+    const portals = [];
+    // Maps the key of each portal cell to the cell at the other end.
+    const portalAt = new Map();
+    Object.keys(ends).sort().forEach((id, index) => {
+      const pair = ends[id];
+      if (!pair.a || !pair.b) return;
+      portals.push({ a: pair.a, b: pair.b, color: Config.COLORS.portals[index % Config.COLORS.portals.length] });
+      portalAt.set(pair.a.x + ',' + pair.a.y, pair.b);
+      portalAt.set(pair.b.x + ',' + pair.b.y, pair.a);
+    });
+    return { id: level.id, name: level.name, walls: walls, wallCells: wallCells, portals: portals, portalAt: portalAt };
+  }
+
+  // The selected level is remembered between visits.
+  let selectedLevel = Math.max(0, LEVELS.findIndex(l => l.id === localStorage.getItem('snakeLevel')));
+
   // The selected game mode. "normal" ends the game when the snake bites itself.
   // "endless" cuts the snake at the bite point instead. The choice is remembered.
   let selectedMode = localStorage.getItem('snakeMode') === 'endless' ? 'endless' : 'normal';
@@ -139,6 +266,8 @@
         effectTimer: 0,
       },
       rocks: [],
+      // The walls and portals of the selected level.
+      level: parseLevel(LEVELS[selectedLevel]),
       // The rival snake, or null when the rival is turned off.
       rival: rivalEnabled ? createRival() : null,
       rivalsTrapped: 0,
@@ -208,6 +337,8 @@
   const perkSelect = document.getElementById('perk-select');
   const rivalToggle = document.getElementById('rival-toggle');
   const boostButton = document.getElementById('boost-button');
+  const levelButton = document.getElementById('level-button');
+  const optionRow = document.getElementById('option-row');
 
   // Touch devices get "Tap" wording in the pause message instead of keyboard hints.
   const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
@@ -302,6 +433,16 @@
         e.preventDefault();
         startBoost();
         return;
+      }
+
+      // Up and Down choose the level on the start and game over screens.
+      if (state.phase === 'start' || state.phase === 'gameover') {
+        if (['ArrowUp', 'ArrowDown', 'w', 'W', 's', 'S', 'l', 'L'].includes(key)) {
+          e.preventDefault();
+          const step = (key === 'ArrowUp' || key === 'w' || key === 'W') ? -1 : 1;
+          selectLevel((selectedLevel + step + LEVELS.length) % LEVELS.length);
+          return;
+        }
       }
 
       // R turns the rival on or off on the start and game over screens.
@@ -778,6 +919,53 @@
       ctx.shadowBlur = 0;
     },
 
+    // Walls are flat blocks. Neighboring wall cells join into one shape.
+    drawWalls() {
+      const level = state.level;
+      for (const w of level.wallCells) {
+        const x = w.x * cellSize;
+        const y = w.y * cellSize;
+        ctx.fillStyle = Config.COLORS.wallShade;
+        ctx.fillRect(x, y + cellSize * 0.12, cellSize, cellSize * 0.88);
+        ctx.fillStyle = Config.COLORS.wall;
+        ctx.fillRect(x, y, cellSize, cellSize * 0.8);
+        // A light top edge where no wall sits above.
+        if (!level.walls.has(w.x + ',' + (w.y - 1))) {
+          ctx.fillStyle = Config.COLORS.wallLight;
+          ctx.fillRect(x, y, cellSize, cellSize * 0.14);
+        }
+      }
+    },
+
+    // A portal is a glowing ring with a slowly turning dashed inner ring. Both
+    // ends of a pair share one color.
+    drawPortals() {
+      for (const portal of state.level.portals) {
+        for (const end of [portal.a, portal.b]) {
+          const cx = end.x * cellSize + cellSize / 2;
+          const cy = end.y * cellSize + cellSize / 2;
+          ctx.save();
+          ctx.fillStyle = Config.COLORS.background;
+          ctx.fillRect(end.x * cellSize, end.y * cellSize, cellSize, cellSize);
+          ctx.strokeStyle = portal.color;
+          ctx.shadowColor = portal.color;
+          ctx.shadowBlur = 8;
+          ctx.lineWidth = Math.max(2, cellSize * 0.12);
+          ctx.beginPath();
+          ctx.arc(cx, cy, cellSize * 0.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.lineWidth = Math.max(1, cellSize * 0.07);
+          ctx.setLineDash([cellSize * 0.12, cellSize * 0.1]);
+          ctx.lineDashOffset = state.time * cellSize * 0.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy, cellSize * 0.22, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    },
+
     // Rocks are rounded stones with a darker base and a light highlight.
     drawRocks() {
       for (const rock of state.rocks) {
@@ -948,6 +1136,8 @@
       // The perk badges are drawn under the game pieces so that they never hide
       // food or a power-up in the corner.
       this.drawPerkBadges();
+      this.drawWalls();
+      this.drawPortals();
       this.drawRocks();
       this.drawFood();
       this.drawPowerUp();
@@ -978,6 +1168,8 @@
     if (state.food.position) occupied.add(cellKey(state.food.position));
     if (state.powerUp.position) occupied.add(cellKey(state.powerUp.position));
     for (const rock of state.rocks) occupied.add(cellKey(rock));
+    for (const key of state.level.walls) occupied.add(key);
+    for (const key of state.level.portalAt.keys()) occupied.add(key);
     if (state.rival && state.rival.alive) {
       for (const seg of state.rival.segments) occupied.add(cellKey(seg));
     }
@@ -1065,6 +1257,10 @@
     const dir = state.snake.direction;
     const pos = randomFreeCell((c) => {
       if (wrapDistance(c, head) < Config.ROCK_SAFE_DISTANCE) return false;
+      // A rock never blocks the cell in front of a portal.
+      for (const portal of state.level.portals) {
+        if (wrapDistance(c, portal.a) <= 1 || wrapDistance(c, portal.b) <= 1) return false;
+      }
       const inRow = dir.x !== 0 && c.y === head.y;
       const inCol = dir.y !== 0 && c.x === head.x;
       return !inRow && !inCol;
@@ -1093,12 +1289,20 @@
 
   const DIRECTIONS = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
 
-  // The cell one move away in the given direction. The board edges wrap.
-  function stepCell(cell, dir) {
+  function wrapStep(cell, dir) {
     return {
       x: (cell.x + dir.x + Config.GRID_COLS) % Config.GRID_COLS,
       y: (cell.y + dir.y + Config.GRID_ROWS) % Config.GRID_ROWS,
     };
+  }
+
+  // The cell one move away in the given direction. The board edges wrap. A
+  // snake that moves onto a portal comes out of the other end of the pair and
+  // lands on the next cell in the same direction.
+  function stepCell(cell, dir) {
+    const next = wrapStep(cell, dir);
+    const partner = state.level.portalAt.get(cellKey(next));
+    return partner ? wrapStep(partner, dir) : next;
   }
 
   // ============================================================
@@ -1110,6 +1314,7 @@
     const rival = state.rival;
     const blocked = new Set(state.snake.segments.map(cellKey));
     for (const rock of state.rocks) blocked.add(cellKey(rock));
+    for (const key of state.level.walls) blocked.add(key);
     const ownLength = rival.growPending > 0 ? rival.segments.length : rival.segments.length - 1;
     for (let i = 0; i < ownLength; i++) blocked.add(cellKey(rival.segments[i]));
     return blocked;
@@ -1307,6 +1512,16 @@
     for (let i = state.crumbs.length - 1; i >= 0; i--) {
       state.crumbs[i].life -= dt;
       if (state.crumbs[i].life <= 0) state.crumbs.splice(i, 1);
+    }
+  }
+
+  function selectLevel(index) {
+    selectedLevel = index;
+    localStorage.setItem('snakeLevel', LEVELS[index].id);
+    levelButton.querySelector('.level-name').textContent = LEVELS[index].name;
+    // The start screen shows the level behind the overlay, so update it at once.
+    if (state.phase === 'start' || state.phase === 'gameover') {
+      state.level = parseLevel(LEVELS[index]);
     }
   }
 
@@ -1566,6 +1781,25 @@
     cutSnake(Math.max(Config.INITIAL_LENGTH, Math.floor(len / 2)), 'rock');
   }
 
+  // The snake reverses so that its tail becomes its head. It then moves in the
+  // free direction closest to the reverse of its old direction.
+  function turnAround() {
+    const snake = state.snake;
+    snake.segments.reverse();
+    snake.prevSegments = snake.segments.map(s => ({ x: s.x, y: s.y }));
+    Input.directionQueue = [];
+    const head = snake.segments[0];
+    const body = new Set(snake.segments.map(cellKey));
+    // The "0 - value" form avoids a negative zero in the direction.
+    const reverse = { x: 0 - snake.direction.x, y: 0 - snake.direction.y };
+    const options = [reverse].concat(DIRECTIONS.filter(d => !(d.x === reverse.x && d.y === reverse.y)));
+    const free = options.find(d => {
+      const key = cellKey(stepCell(head, d));
+      return !state.level.walls.has(key) && !body.has(key);
+    });
+    snake.direction = free || reverse;
+  }
+
   function gameTick() {
     const snake = state.snake;
 
@@ -1600,6 +1834,23 @@
 
     // A ghost snake passes through rocks and through its own body.
     const ghost = isEffect('ghost');
+
+    // Wall collision. Walls never break, and a ghost cannot pass them either.
+    // Normal mode ends. In Endless mode the snake loses its back half and turns
+    // around. A shield turns the snake around without the cut.
+    if (state.level.walls.has(cellKey(newHead))) {
+      if (useShield()) {
+        turnAround();
+      } else if (state.mode !== 'endless') {
+        gameOver();
+        return;
+      } else {
+        cutSnake(Math.max(Config.INITIAL_LENGTH, Math.floor(snake.segments.length / 2)), 'rock');
+        turnAround();
+      }
+      snake.interpolation = 0;
+      return;
+    }
 
     // Rock collision
     const rockIndex = ghost ? -1 : state.rocks.findIndex(r => r.x === newHead.x && r.y === newHead.y);
@@ -1740,7 +1991,7 @@
     overlayMessage.textContent = message;
     overlayScore.classList.add('hidden');
     modeSelect.classList.toggle('hidden', !showModes);
-    rivalToggle.classList.toggle('hidden', !showModes);
+    optionRow.classList.toggle('hidden', !showModes);
     perkSelect.classList.add('hidden');
     overlay.classList.remove('faded');
   }
@@ -1860,6 +2111,16 @@
     rivalToggle.addEventListener('click', toggleRival);
     rivalToggle.addEventListener('touchend', toggleRival, { passive: false });
     setRivalEnabled(rivalEnabled);
+
+    const cycleLevel = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      selectLevel((selectedLevel + 1) % LEVELS.length);
+      levelButton.blur();
+    };
+    levelButton.addEventListener('click', cycleLevel);
+    levelButton.addEventListener('touchend', cycleLevel, { passive: false });
+    selectLevel(selectedLevel);
 
     // The boost button reacts on touchstart so that a boost starts at once.
     boostButton.addEventListener('touchstart', (e) => {

@@ -287,8 +287,15 @@ body {
   display: none;
 }
 
-#rival-toggle {
+#option-row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
   margin: 0 0 10px;
+}
+
+.option-button {
+  margin: 0;
   padding: 6px 14px;
   border: 1.5px solid #D9CCC6;
   border-radius: 999px;
@@ -306,6 +313,7 @@ body {
   background: rgba(111, 156, 158, 0.15);
 }
 
+#level-button:focus-visible,
 #rival-toggle:focus-visible {
   outline: 2px solid #6F9C9E;
   outline-offset: 2px;
@@ -375,6 +383,6 @@ body {
    equally specific rule. */
 #mode-select.hidden,
 #perk-select.hidden,
-#rival-toggle.hidden {
+#option-row.hidden {
   display: none;
 }
