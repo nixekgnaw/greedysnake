@@ -630,8 +630,13 @@
       y: (head.y + snake.direction.y + Config.GRID_ROWS) % Config.GRID_ROWS,
     };
 
-    // Self-collision check
-    for (let i = 0; i < snake.segments.length; i++) {
+    // Self-collision check.
+    // The tail moves away on this tick unless the snake eats, so the cell the
+    // tail is leaving is free. Only include the tail when the snake will grow.
+    const willGrow = state.food.position !== null &&
+      newHead.x === state.food.position.x && newHead.y === state.food.position.y;
+    const checkLength = willGrow ? snake.segments.length : snake.segments.length - 1;
+    for (let i = 0; i < checkLength; i++) {
       if (snake.segments[i].x === newHead.x && snake.segments[i].y === newHead.y) {
         gameOver();
         return;
@@ -743,12 +748,22 @@
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
 
-    canvas.addEventListener('click', () => {
+    // The overlay covers the canvas on the start and game over screens, so it
+    // receives the taps and clicks there. Listen on the overlay as well as the
+    // canvas so that a tap or click always starts or restarts the game.
+    const handleStartTap = () => {
       SoundFX.resume();
       if (state.phase === 'start' || state.phase === 'gameover') {
         startGame();
       }
-    });
+    };
+    canvas.addEventListener('click', handleStartTap);
+    overlay.addEventListener('click', handleStartTap);
+    overlay.addEventListener('touchend', (e) => {
+      // Prevent the browser from also firing a synthetic click after the touch.
+      e.preventDefault();
+      handleStartTap();
+    }, { passive: false });
 
     pauseButton.addEventListener('click', () => {
       togglePause();
