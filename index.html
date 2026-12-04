@@ -12,6 +12,11 @@
 
     <div id="hud">
       <span id="score-display">Score: 0</span>
+      <button id="pause-button" class="hidden" type="button" aria-label="Pause">
+        <!-- The pause and play icons are toggled with the data-state attribute. -->
+        <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
+        <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11a1 1 0 0 0 1.5.86l9-5.5a1 1 0 0 0 0-1.72l-9-5.5A1 1 0 0 0 4 2.5z"/></svg>
+      </button>
       <span id="high-score-display">Best: 0</span>
     </div>
 
