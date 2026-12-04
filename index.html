@@ -34,11 +34,20 @@
             <span class="mode-hint">Bites and rocks cut the tail instead</span>
           </button>
         </div>
+        <!-- Turns the computer-controlled rival snake on or off. -->
+        <button id="rival-toggle" type="button" aria-pressed="true">
+          Rival snake: <span class="rival-state">On</span>
+        </button>
         <!-- Endless mode fills this list with three perk buttons every ten foods. -->
         <div id="perk-select" class="hidden" role="group" aria-label="Choose a perk"></div>
         <p id="overlay-score" class="hidden"></p>
       </div>
     </div>
+    <!-- Boost: trades one segment for a short burst of speed. -->
+    <button id="boost-button" class="hidden" type="button" aria-label="Boost">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.2 1 3 9h4.2l-1 6L13 7H8.6z"/></svg>
+      <span>BOOST</span>
+    </button>
   </div>
 
   <script src="game.js"></script>

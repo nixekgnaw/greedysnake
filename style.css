@@ -287,9 +287,94 @@ body {
   display: none;
 }
 
+#rival-toggle {
+  margin: 0 0 10px;
+  padding: 6px 14px;
+  border: 1.5px solid #D9CCC6;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: #6B5B73;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#rival-toggle[aria-pressed="true"] {
+  border-color: #6F9C9E;
+  background: rgba(111, 156, 158, 0.15);
+}
+
+#rival-toggle:focus-visible {
+  outline: 2px solid #6F9C9E;
+  outline-offset: 2px;
+}
+
+/* The boost button sits under the board, within reach of a thumb. */
+#boost-button {
+  position: absolute;
+  left: 50%;
+  bottom: -84px;
+  transform: translateX(-50%);
+  width: 68px;
+  height: 68px;
+  border: none;
+  border-radius: 50%;
+  background: #E39A7B;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  box-shadow: 0 4px 12px rgba(227, 154, 123, 0.35);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.2s ease, transform 0.1s ease;
+}
+
+#boost-button svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+#boost-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#boost-button.active {
+  transform: translateX(-50%) scale(1.1);
+}
+
+#boost-button.hidden {
+  display: none;
+}
+
+/* In landscape there is no room under the board, so the button moves to the right. */
+@media (orientation: landscape) {
+  #boost-button {
+    left: auto;
+    right: -84px;
+    bottom: 0;
+    transform: none;
+  }
+
+  #boost-button.active {
+    transform: scale(1.1);
+  }
+}
+
 /* The id selectors above set display: flex, so hiding these groups needs an
    equally specific rule. */
 #mode-select.hidden,
-#perk-select.hidden {
+#perk-select.hidden,
+#rival-toggle.hidden {
   display: none;
 }
