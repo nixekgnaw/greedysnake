@@ -33,12 +33,12 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 - Combo chains: eat the next food before the combo bar at the bottom runs out to raise the combo. Each food in a chain gives up to 3 extra points. The combo does not make the snake faster
 - Rocks: after 8 foods, a new rock appears every 4 foods, up to 14 rocks. A rock never appears near the head or in its straight path. In Normal mode a rock ends the game. In Endless mode the rock breaks and the snake loses its back half
 - Nine power-ups. Timed ones: the brown hammer turns on crush mode, where the snake grows stone teeth and eats rocks for 2 points each with a crunch, until the timer runs out. It appears only when there are at least 3 rocks. Other timed ones: the gold star doubles the score, the blue clock slows the snake down, the purple ghost passes through rocks and the body, the red magnet pulls nearby food and berries toward the head, and the snowflake freezes every monster and the rival. Instant ones: the bomb breaks rocks and monsters near the head and shakes the board, the berries scatter 5 bonus berries worth 1 point each, and the scissors trim up to 4 tail segments. A power-up blinks before it disappears from the board
-- Monsters: from 4 foods on, monsters appear away from the head, up to 4 at once. Each one leaves after a while. Two of them are prey and two are hunters
-  - Jelly (green) hops around slowly. Eat it for 3 points and one extra segment
-  - Nibbler (tan) runs for the food and steals it if it gets there first, and it runs away when the head comes close. Catch it for 5 points and one extra segment
-  - Spiker (red) bounces diagonally across the board and off obstacles
-  - Watcher (violet) slowly drifts toward the head, and its eye follows you
-  - A hunter that touches the head ends a Normal game. In Endless mode the snake loses its back half. A ghost passes through hunters, a shield destroys one, and a frozen hunter shatters for 2 points when the head hits it
+- Monsters: from 4 foods on, monsters appear away from the head, up to 4 at once. Each one leaves after a while. Every monster can be eaten, gives more points than food and adds one segment. Two of them are prey and two are hunters
+  - Jelly (green) hops around slowly. It is worth 5 points
+  - Nibbler (tan) runs for the food and steals it if it gets there first, and it runs away when the head comes close. It is worth 8 points
+  - Spiker (red) bounces diagonally across the board and off obstacles. It is worth 10 points
+  - Watcher (violet) slowly drifts toward the head, and its eye follows you. It is worth 12 points
+  - Strike first: when your head moves onto a hunter, you eat it. When a hunter moves onto your head, it hurts you. That ends a Normal game, and in Endless mode the snake loses its back half. A ghost passes through hunters, and a shield destroys one. Frozen hunters cannot move, so they are safe to eat
   - Monsters can be turned off on the start screen
 - Four boards: Open, Twin Walls, Ring and Fortress. The hand-made boards have walls and colored portals. A snake that enters a portal comes out of the portal with the same color and keeps its direction. Walls never break. A wall ends a Normal game. In Endless mode the snake loses its back half and turns around
 - Rival snake: a computer-controlled snake with eyes races you for the food. When it takes the food, your combo ends. When it runs into your body, it is trapped and breaks into gold crumbs worth 1 point each, then returns after 5 seconds. Running into the rival ends a Normal game. In Endless mode you lose your back half and the rival is knocked out. The rival can be turned off on the start screen
