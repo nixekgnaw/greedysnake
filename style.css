@@ -289,6 +289,7 @@ body {
 
 #option-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin: 0 0 10px;
@@ -308,12 +309,18 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+#monster-toggle[aria-pressed="true"] {
+  border-color: #E58C8A;
+  background: rgba(229, 140, 138, 0.15);
+}
+
 #rival-toggle[aria-pressed="true"] {
   border-color: #6F9C9E;
   background: rgba(111, 156, 158, 0.15);
 }
 
 #level-button:focus-visible,
+#monster-toggle:focus-visible,
 #rival-toggle:focus-visible {
   outline: 2px solid #6F9C9E;
   outline-offset: 2px;
