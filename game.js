@@ -50,10 +50,35 @@
       rockShade: '#8E7F82',
       rockLight: '#C7BBBC',
       combo: '#E39A7B',
+      shield: '#7FB7A4',
+      perk: '#9C8AA8',
     },
     // localStorage keys for the best score of each mode. The normal mode keeps
     // the original key so that existing high scores are preserved.
     HIGH_SCORE_KEYS: { normal: 'snakeHighScore', endless: 'snakeHighScoreEndless' },
+    // Endless mode offers a choice of perks after every PERK_EVERY foods.
+    PERK_EVERY: 10,
+    // Taps and keys are ignored for this long after the perk screen opens, so a
+    // swipe or key press that was already under way does not pick a perk.
+    PERK_INPUT_DELAY_MS: 450,
+    // Each perk has a name, a short label for the badge row, a description and
+    // the highest level it can reach. A perk at its highest level is not offered.
+    PERKS: {
+      shield: { name: 'Shield', badge: 'SHIELD', max: 3,
+        desc: 'Ignore the next bite or rock crash. Stacks up to 3.' },
+      longPower: { name: 'Long Charge', badge: 'CHARGE', max: 3,
+        desc: 'Power-ups last 50% longer.' },
+      rockBreaker: { name: 'Rock Breaker', badge: 'BREAKER', max: 2,
+        desc: 'Break 4 rocks now. New rocks come half as often.' },
+      longFuse: { name: 'Long Fuse', badge: 'FUSE', max: 3,
+        desc: 'The combo window is 4 moves longer.' },
+      lucky: { name: 'Lucky Charm', badge: 'LUCKY', max: 2,
+        desc: 'Power-ups appear twice as often.' },
+      sweetTooth: { name: 'Sweet Tooth', badge: 'SWEET', max: 2,
+        desc: 'Every food gives 1 more point.' },
+      easyPace: { name: 'Easy Pace', badge: 'PACE', max: 2,
+        desc: 'The snake moves 10% slower.' },
+    },
   };
 
   // The selected game mode. "normal" ends the game when the snake bites itself.
@@ -105,6 +130,12 @@
         // Size boost for the combo label right after the combo goes up.
         pop: 0,
       },
+      // The level of each perk taken in this game. The shield value is the
+      // number of shield charges that are left.
+      perks: {},
+      // The three perks on the perk screen, and when the screen opened.
+      perkChoices: [],
+      perkOpenedAt: 0,
       floatTexts: [],
       particles: [],
       tickInterval: Config.BASE_TICK_MS,
@@ -133,6 +164,7 @@
   const pauseButton = document.getElementById('pause-button');
   const modeSelect = document.getElementById('mode-select');
   const modeButtons = Array.from(document.querySelectorAll('.mode-button'));
+  const perkSelect = document.getElementById('perk-select');
 
   // Touch devices get "Tap" wording in the pause message instead of keyboard hints.
   const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
@@ -195,6 +227,24 @@
 
     handleKey(e) {
       const key = e.key;
+
+      // On the perk screen, 1, 2 and 3 pick a perk directly. The arrow keys move
+      // the highlight, and Space or Enter picks the highlighted perk.
+      if (state.phase === 'perk') {
+        e.preventDefault();
+        const buttons = Array.from(perkSelect.querySelectorAll('.perk-button'));
+        const current = buttons.indexOf(document.activeElement);
+        if (key === '1' || key === '2' || key === '3') {
+          choosePerk(parseInt(key, 10) - 1);
+        } else if (key === ' ' || key === 'Enter') {
+          choosePerk(current === -1 ? 0 : current);
+        } else if (['ArrowUp', 'ArrowLeft', 'w', 'W', 'a', 'A'].includes(key)) {
+          buttons[(current - 1 + buttons.length) % buttons.length].focus();
+        } else if (['ArrowDown', 'ArrowRight', 's', 'S', 'd', 'D'].includes(key)) {
+          buttons[(current + 1) % buttons.length].focus();
+        }
+        return;
+      }
 
       if (key === ' ' || key === 'Enter') {
         e.preventDefault();
@@ -280,6 +330,8 @@
         case 'start': this._start(t); break;
         case 'combo': this._combo(t); break;
         case 'rock': this._rock(t); break;
+        case 'perk': this._perk(t); break;
+        case 'shield': this._shield(t); break;
       }
     },
 
@@ -349,6 +401,19 @@
     _rock(t) {
       this._osc('sine', 160, 50, 0.25, 0.25, t);
       this._osc('square', 90, 40, 0.05, 0.2, t);
+    },
+
+    // The perk screen opens with a soft rising arpeggio.
+    _perk(t) {
+      [587, 740, 880, 1175].forEach((f, i) => {
+        this._osc('triangle', f, f, 0.07, 0.18, t + i * 0.07);
+      });
+    },
+
+    // A shield charge is used: a bright ring.
+    _shield(t) {
+      this._osc('sine', 1320, 990, 0.1, 0.25, t);
+      this._osc('triangle', 660, 880, 0.06, 0.2, t);
     },
 
     _start(t) {
@@ -485,6 +550,19 @@
         ctx.shadowBlur = 0;
       }
       ctx.globalAlpha = 1;
+
+      // A ring around the head shows that a shield charge is ready.
+      if (perkLevel('shield') > 0 && state.phase !== 'start') {
+        const headPos = this.getInterpolatedPos(segments[0], prevSegments[0], t);
+        ctx.save();
+        ctx.strokeStyle = Config.COLORS.shield;
+        ctx.globalAlpha = 0.55 + Math.sin(state.time * 4) * 0.2;
+        ctx.lineWidth = Math.max(1.5, cellSize * 0.08);
+        ctx.beginPath();
+        ctx.arc(headPos.x + cellSize / 2, headPos.y + cellSize / 2, cellSize * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     },
 
     roundRect(x, y, w, h, r) {
@@ -627,7 +705,7 @@
 
     drawPowerUpTimer() {
       if (!state.powerUp.active) return;
-      const remaining = state.powerUp.effectTimer / Config.POWERUP_EFFECT_MS;
+      const remaining = state.powerUp.effectTimer / powerUpDuration();
       const barW = canvasLogicalSize * 0.3;
       const barH = 4;
       const bx = (canvasLogicalSize - barW) / 2;
@@ -690,6 +768,37 @@
       ctx.restore();
     },
 
+    // Small badges in the top left corner list the perks taken in this game.
+    drawPerkBadges() {
+      if (state.phase === 'start') return;
+      const keys = Object.keys(state.perks).filter(k => state.perks[k] > 0);
+      if (keys.length === 0) return;
+      ctx.save();
+      ctx.font = '600 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      let x = 8;
+      let y = 10;
+      for (const key of keys) {
+        const level = state.perks[key];
+        const text = Config.PERKS[key].badge + (level > 1 ? ' ' + level : '');
+        const w = ctx.measureText(text).width + 10;
+        if (x + w > canvasLogicalSize * 0.34) {
+          x = 8;
+          y += 16;
+        }
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = key === 'shield' ? Config.COLORS.shield : Config.COLORS.perk;
+        this.roundRect(x, y - 6, w, 13, 6);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(text, x + 5, y + 0.5);
+        x += w + 4;
+      }
+      ctx.restore();
+    },
+
     drawModeIndicator() {
       if (state.mode !== 'endless' || state.phase === 'start') return;
       ctx.fillStyle = Config.COLORS.text;
@@ -714,6 +823,9 @@
     render() {
       this.drawBackground();
       this.drawGrid();
+      // The perk badges are drawn under the game pieces so that they never hide
+      // food or a power-up in the corner.
+      this.drawPerkBadges();
       this.drawRocks();
       this.drawFood();
       this.drawPowerUp();
@@ -766,6 +878,15 @@
     return Math.min(dx, Config.GRID_COLS - dx) + Math.min(dy, Config.GRID_ROWS - dy);
   }
 
+  function perkLevel(key) {
+    return state.perks[key] || 0;
+  }
+
+  // How long a power-up effect lasts, including the Long Charge perk.
+  function powerUpDuration() {
+    return Config.POWERUP_EFFECT_MS * (1 + 0.5 * perkLevel('longPower'));
+  }
+
   function isEffect(type) {
     return state.powerUp.active && state.powerUp.activeType === type;
   }
@@ -776,7 +897,8 @@
     // shortest path, plus a few extra ticks.
     if (state.food.position) {
       const head = state.snake.segments[0];
-      state.combo.window = wrapDistance(head, state.food.position) + Config.COMBO_SLACK_TICKS;
+      state.combo.window = wrapDistance(head, state.food.position) +
+        Config.COMBO_SLACK_TICKS + 4 * perkLevel('longFuse');
       state.combo.ticksLeft = state.combo.window;
     }
   }
@@ -792,7 +914,8 @@
 
   function maybeSpawnPowerUp() {
     if (state.powerUp.position || state.powerUp.active) return;
-    if (Math.random() > Config.POWERUP_SPAWN_CHANCE) return;
+    // The Lucky Charm perk raises the spawn chance.
+    if (Math.random() > Config.POWERUP_SPAWN_CHANCE * (1 + perkLevel('lucky'))) return;
     const pos = randomFreeCell();
     if (!pos) return;
     state.powerUp.position = pos;
@@ -805,7 +928,10 @@
   // new rock never appears right in front of the player.
   function maybeSpawnRock() {
     const n = state.foodsEaten;
-    if (n < Config.ROCK_START || (n - Config.ROCK_START) % Config.ROCK_EVERY !== 0) return;
+    // Each Rock Breaker level adds the base interval again, so rocks come half
+    // as often at level 1 and a third as often at level 2.
+    const every = Config.ROCK_EVERY * (1 + perkLevel('rockBreaker'));
+    if (n < Config.ROCK_START || (n - Config.ROCK_START) % every !== 0) return;
     if (state.rocks.length >= Config.ROCK_MAX) return;
     const head = state.snake.segments[0];
     const dir = state.snake.direction;
@@ -835,6 +961,117 @@
   function resetCombo() {
     state.combo.count = 0;
     state.combo.ticksLeft = 0;
+  }
+
+  // ============================================================
+  // Perks (Endless mode)
+  // ============================================================
+  // Picks up to three different perks that have not reached their highest level.
+  function rollPerkChoices() {
+    const pool = Object.keys(Config.PERKS).filter(k => perkLevel(k) < Config.PERKS[k].max);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 3);
+  }
+
+  function offerPerks() {
+    const choices = rollPerkChoices();
+    if (choices.length === 0) return;
+    state.phase = 'perk';
+    state.perkChoices = choices;
+    state.perkOpenedAt = performance.now();
+    Input.directionQueue = [];
+    updatePauseButton();
+    perkSelect.innerHTML = '';
+    choices.forEach((key, index) => {
+      const info = Config.PERKS[key];
+      const next = perkLevel(key) + 1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'perk-button';
+      btn.innerHTML =
+        '<span class="perk-key">' + (index + 1) + '</span>' +
+        '<span class="perk-text"><span class="perk-name">' + info.name +
+        (info.max > 1 ? ' <span class="perk-level">' + next + '/' + info.max + '</span>' : '') +
+        '</span><span class="perk-desc">' + info.desc + '</span></span>';
+      const pick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        choosePerk(index);
+      };
+      btn.addEventListener('click', pick);
+      btn.addEventListener('touchend', pick, { passive: false });
+      perkSelect.appendChild(btn);
+    });
+    const message = isTouchDevice ? 'Tap a perk to keep it for this game' : 'Press 1, 2 or 3, or click a perk';
+    showOverlay(state.foodsEaten + ' foods eaten', message, false);
+    overlayTitle.classList.add('perk-title');
+    perkSelect.classList.remove('hidden');
+    SoundFX.play('perk');
+  }
+
+  function choosePerk(index) {
+    if (state.phase !== 'perk') return;
+    if (performance.now() - state.perkOpenedAt < Config.PERK_INPUT_DELAY_MS) return;
+    const key = state.perkChoices[index];
+    if (!key) return;
+    state.perks[key] = perkLevel(key) + 1;
+    applyPerk(key);
+    perkSelect.classList.add('hidden');
+    overlayTitle.classList.remove('perk-title');
+    if (document.activeElement) document.activeElement.blur();
+    const head = state.snake.segments[0];
+    spawnFloatText(head, Config.PERKS[key].name, Config.COLORS.perk);
+    spawnParticles(head.x * cellSize + cellSize / 2, head.y * cellSize + cellSize / 2,
+      Config.COLORS.perk, 16, 1.4);
+    state.phase = 'playing';
+    hideOverlay();
+    updatePauseButton();
+    SoundFX.play('powerup');
+  }
+
+  // Applies the part of a perk that takes effect at once. The other perks are
+  // read where they matter, through perkLevel().
+  function applyPerk(key) {
+    if (key === 'rockBreaker') {
+      // Break the four rocks that are closest to the head.
+      const head = state.snake.segments[0];
+      state.rocks.sort((a, b) => wrapDistance(a, head) - wrapDistance(b, head));
+      for (const rock of state.rocks.splice(0, 4)) {
+        spawnParticles(rock.x * cellSize + cellSize / 2, rock.y * cellSize + cellSize / 2,
+          Config.COLORS.rock, 10, 1.4);
+      }
+    } else if (key === 'easyPace') {
+      updateSpeed();
+    } else if (key === 'longPower' && state.powerUp.active) {
+      // A running power-up gets the extra time as well.
+      state.powerUp.effectTimer += Config.POWERUP_EFFECT_MS * 0.5;
+    }
+  }
+
+  // Uses one shield charge, if there is one. Returns true when the crash is ignored.
+  function useShield() {
+    if (perkLevel('shield') <= 0) return false;
+    state.perks.shield--;
+    const head = state.snake.segments[0];
+    spawnParticles(head.x * cellSize + cellSize / 2, head.y * cellSize + cellSize / 2,
+      Config.COLORS.shield, 18, 1.6);
+    spawnFloatText(head, 'SHIELD', Config.COLORS.shield);
+    SoundFX.play('shield');
+    return true;
+  }
+
+  // Sets the tick interval from the points earned since the last speed reset.
+  // The Easy Pace perk makes every tick longer.
+  function updateSpeed() {
+    const speedLevel = Math.floor(state.speedScore / Config.SPEED_INCREASE_INTERVAL);
+    const base = Math.max(
+      Config.MIN_TICK_MS,
+      Config.BASE_TICK_MS - speedLevel * Config.SPEED_INCREASE_MS
+    );
+    state.tickInterval = base * (1 + 0.1 * perkLevel('easyPace'));
   }
 
   function startGame() {
@@ -924,7 +1161,7 @@
     // so the snake will be `index` segments long.
     state.score = Math.max(0, index - Config.INITIAL_LENGTH);
     state.speedScore = 0;
-    state.tickInterval = Config.BASE_TICK_MS;
+    updateSpeed();
     resetCombo();
     for (const seg of removed) {
       const px = seg.x * cellSize + cellSize / 2;
@@ -978,11 +1215,17 @@
     // Rock collision
     const rockIndex = ghost ? -1 : state.rocks.findIndex(r => r.x === newHead.x && r.y === newHead.y);
     if (rockIndex !== -1) {
-      if (state.mode !== 'endless') {
+      if (useShield()) {
+        // The shield breaks the rock and the snake keeps its full length.
+        const rock = state.rocks.splice(rockIndex, 1)[0];
+        spawnParticles(rock.x * cellSize + cellSize / 2, rock.y * cellSize + cellSize / 2,
+          Config.COLORS.rock, 14, 1.6);
+      } else if (state.mode !== 'endless') {
         gameOver();
         return;
+      } else {
+        crashIntoRock(rockIndex);
       }
-      crashIntoRock(rockIndex);
     }
 
     // Self-collision check.
@@ -993,6 +1236,8 @@
     const checkLength = ghost ? 0 : (willGrow ? snake.segments.length : snake.segments.length - 1);
     for (let i = 0; i < checkLength; i++) {
       if (snake.segments[i].x === newHead.x && snake.segments[i].y === newHead.y) {
+        // A shield lets the head pass over the body once.
+        if (useShield()) break;
         if (state.mode === 'endless') {
           cutSnake(i);
           break;
@@ -1011,7 +1256,7 @@
       // the snake faster.
       const multiplier = isEffect('double') ? 2 : 1;
       const bonus = registerCombo();
-      const points = (1 + bonus) * multiplier;
+      const points = (1 + bonus + perkLevel('sweetTooth')) * multiplier;
       state.score += points;
       state.speedScore += multiplier;
       state.foodsEaten++;
@@ -1035,11 +1280,7 @@
       maybeSpawnPowerUp();
 
       // Speed progression
-      const speedLevel = Math.floor(state.speedScore / Config.SPEED_INCREASE_INTERVAL);
-      state.tickInterval = Math.max(
-        Config.MIN_TICK_MS,
-        Config.BASE_TICK_MS - speedLevel * Config.SPEED_INCREASE_MS
-      );
+      updateSpeed();
     } else {
       snake.segments.pop();
     }
@@ -1054,12 +1295,18 @@
       state.powerUp.position = null;
       state.powerUp.active = true;
       state.powerUp.activeType = state.powerUp.type;
-      state.powerUp.effectTimer = Config.POWERUP_EFFECT_MS;
+      state.powerUp.effectTimer = powerUpDuration();
       SoundFX.play('powerup');
     }
 
     // Reset interpolation
     snake.interpolation = 0;
+
+    // Endless mode offers a perk after every PERK_EVERY foods.
+    if (willGrow && state.mode === 'endless' && state.foodsEaten > 0 &&
+        state.foodsEaten % Config.PERK_EVERY === 0) {
+      offerPerks();
+    }
   }
 
   // ============================================================
@@ -1071,6 +1318,7 @@
     overlayMessage.textContent = message;
     overlayScore.classList.add('hidden');
     modeSelect.classList.toggle('hidden', !showModes);
+    perkSelect.classList.add('hidden');
     overlay.classList.remove('faded');
   }
 
