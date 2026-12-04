@@ -757,9 +757,15 @@
     });
 
     // While the game is paused, tapping or clicking the overlay resumes it.
-    overlay.addEventListener('click', () => {
-      if (state.phase === 'paused') resumeGame();
-    });
+    // touchend handles phone taps directly and calls preventDefault() so the
+    // follow-up synthetic click does not fire a second time.
+    function handleOverlayTap(e) {
+      if (state.phase !== 'paused') return;
+      if (e.type === 'touchend') e.preventDefault();
+      resumeGame();
+    }
+    overlay.addEventListener('click', handleOverlayTap);
+    overlay.addEventListener('touchend', handleOverlayTap, { passive: false });
 
     // Pause automatically when the tab is hidden or the window loses focus,
     // so the snake does not keep moving while the player is away.
