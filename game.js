@@ -16,6 +16,7 @@
     POWERUP_DESPAWN_MAX: 8000,
     POWERUP_EFFECT_MS: 8000,
     PARTICLE_MAX: 100,
+    INITIAL_LENGTH: 3,
     COLORS: {
       background: '#F5F0EB',
       snake: { head: '#D4A0A0', body: '#E8C4C4', glow: '#FFD700' },
@@ -66,6 +67,9 @@
       },
       particles: [],
       tickInterval: Config.BASE_TICK_MS,
+      // Points earned since the speed was last reset. The speed is derived from
+      // this value. It equals the score except after a bite in endless mode.
+      speedScore: 0,
       tickAccumulator: 0,
       muted: localStorage.getItem('snakeMuted') === 'true',
       time: 0,
@@ -669,8 +673,15 @@
 
   // Endless mode: the head bit segment `index`. That segment and every segment
   // behind it are removed, and the game continues with the shorter snake.
+  // The score drops to match the new length, and the speed returns to the
+  // starting speed.
   function cutSnake(index) {
     const removed = state.snake.segments.splice(index);
+    // After this tick the head moves forward and the last segment is dropped,
+    // so the snake will be `index` segments long.
+    state.score = Math.max(0, index - Config.INITIAL_LENGTH);
+    state.speedScore = 0;
+    state.tickInterval = Config.BASE_TICK_MS;
     for (const seg of removed) {
       const px = seg.x * cellSize + cellSize / 2;
       const py = seg.y * cellSize + cellSize / 2;
@@ -724,6 +735,13 @@
     if (state.food.position && newHead.x === state.food.position.x && newHead.y === state.food.position.y) {
       const points = state.powerUp.active ? 2 : 1;
       state.score += points;
+      state.speedScore += points;
+      // Save a new best score at once. An endless game never reaches the game
+      // over screen, and a later bite can lower the score again.
+      if (state.score > state.highScore) {
+        state.highScore = state.score;
+        localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
+      }
 
       // Eat particles
       const fx = state.food.position.x * cellSize + cellSize / 2;
@@ -735,7 +753,7 @@
       maybeSpawnPowerUp();
 
       // Speed progression
-      const speedLevel = Math.floor(state.score / Config.SPEED_INCREASE_INTERVAL);
+      const speedLevel = Math.floor(state.speedScore / Config.SPEED_INCREASE_INTERVAL);
       state.tickInterval = Math.max(
         Config.MIN_TICK_MS,
         Config.BASE_TICK_MS - speedLevel * Config.SPEED_INCREASE_MS
