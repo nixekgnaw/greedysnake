@@ -25,8 +25,20 @@
       text: '#6B5B73',
       overlay: 'rgba(245, 240, 235, 0.85)',
       grid: 'rgba(200, 190, 180, 0.15)',
+      border: '#C9B3AE',
     },
+    // localStorage keys for the best score of each mode. The normal mode keeps
+    // the original key so that existing high scores are preserved.
+    HIGH_SCORE_KEYS: { normal: 'snakeHighScore', endless: 'snakeHighScoreEndless' },
   };
+
+  // The selected game mode. "normal" ends the game when the snake bites itself.
+  // "endless" cuts the snake at the bite point instead. The choice is remembered.
+  let selectedMode = localStorage.getItem('snakeMode') === 'endless' ? 'endless' : 'normal';
+
+  function loadHighScore(mode) {
+    return parseInt(localStorage.getItem(Config.HIGH_SCORE_KEYS[mode]) || '0', 10);
+  }
 
   // ============================================================
   // State
@@ -36,8 +48,9 @@
     const cy = Math.floor(Config.GRID_ROWS / 2);
     return {
       phase: 'start',
+      mode: selectedMode,
       score: 0,
-      highScore: parseInt(localStorage.getItem('snakeHighScore') || '0', 10),
+      highScore: loadHighScore(selectedMode),
       snake: {
         segments: [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }],
         direction: { x: 1, y: 0 },
@@ -73,6 +86,8 @@
   const scoreDisplay = document.getElementById('score-display');
   const highScoreDisplay = document.getElementById('high-score-display');
   const pauseButton = document.getElementById('pause-button');
+  const modeSelect = document.getElementById('mode-select');
+  const modeButtons = Array.from(document.querySelectorAll('.mode-button'));
 
   // Touch devices get "Tap" wording in the pause message instead of keyboard hints.
   const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
@@ -151,6 +166,16 @@
         }
       }
 
+      // On the start and game over screens, the left and right keys switch the mode.
+      if (state.phase === 'start' || state.phase === 'gameover') {
+        const switchKeys = ['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'];
+        if (switchKeys.includes(key)) {
+          e.preventDefault();
+          selectMode(selectedMode === 'normal' ? 'endless' : 'normal');
+          return;
+        }
+      }
+
       if (key === 'm' || key === 'M') {
         state.muted = !state.muted;
         localStorage.setItem('snakeMuted', String(state.muted));
@@ -205,6 +230,7 @@
         case 'eat': this._eat(t); break;
         case 'powerup': this._powerup(t); break;
         case 'death': this._death(t); break;
+        case 'cut': this._cut(t); break;
         case 'tick': this._tick(t); break;
         case 'start': this._start(t); break;
       }
@@ -243,6 +269,13 @@
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
       src.connect(g).connect(this.ctx.destination);
       src.start(t);
+    },
+
+    // Self-bite in endless mode: two short falling square-wave notes.
+    // It is clearly different from the noise burst used for death.
+    _cut(t) {
+      this._osc('square', 880, 440, 0.07, 0.09, t);
+      this._osc('square', 660, 220, 0.07, 0.14, t + 0.08);
     },
 
     _tick(t) {
@@ -467,6 +500,30 @@
       ctx.fillText('x2', canvasLogicalSize / 2, by + barH + 14);
     },
 
+    // The snake wraps through the edges, but the edges are still drawn so that
+    // the player can see where the board ends. A dashed line marks an edge
+    // that can be crossed.
+    drawBorder() {
+      const w = 3;
+      const inset = w / 2;
+      ctx.save();
+      ctx.strokeStyle = Config.COLORS.border;
+      ctx.lineWidth = w;
+      ctx.setLineDash([cellSize * 0.6, cellSize * 0.4]);
+      ctx.lineDashOffset = -cellSize * 0.2;
+      this.roundRect(inset, inset, canvasLogicalSize - w, canvasLogicalSize - w, 8);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    drawModeIndicator() {
+      if (state.mode !== 'endless' || state.phase === 'start') return;
+      ctx.fillStyle = Config.COLORS.text;
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('ENDLESS', 8, canvasLogicalSize - 8);
+    },
+
     drawMuteIndicator() {
       if (!state.muted) return;
       ctx.fillStyle = Config.COLORS.text;
@@ -487,7 +544,9 @@
       this.drawPowerUp();
       this.drawSnake();
       this.drawParticles();
+      this.drawBorder();
       this.drawPowerUpTimer();
+      this.drawModeIndicator();
       this.drawMuteIndicator();
       this.drawHUD();
     },
@@ -585,7 +644,7 @@
     updatePauseButton();
     if (state.score > state.highScore) {
       state.highScore = state.score;
-      localStorage.setItem('snakeHighScore', String(state.highScore));
+      localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
     }
 
     // Death particles — scatter each segment
@@ -601,11 +660,23 @@
     }
 
     SoundFX.play('death');
-    showOverlay('Game Over', 'Press Space or Tap to Restart');
+    showOverlay('Game Over', startMessage(), true);
     overlayScore.classList.remove('hidden');
     overlayScore.innerHTML =
       '<span class="score-line">Score: ' + state.score + '</span><br>' +
       '<span class="score-line">Best: ' + state.highScore + '</span>';
+  }
+
+  // Endless mode: the head bit segment `index`. That segment and every segment
+  // behind it are removed, and the game continues with the shorter snake.
+  function cutSnake(index) {
+    const removed = state.snake.segments.splice(index);
+    for (const seg of removed) {
+      const px = seg.x * cellSize + cellSize / 2;
+      const py = seg.y * cellSize + cellSize / 2;
+      spawnParticles(px, py, Config.COLORS.snake.body, 3, 1.2);
+    }
+    SoundFX.play('cut');
   }
 
   function gameTick() {
@@ -638,6 +709,10 @@
     const checkLength = willGrow ? snake.segments.length : snake.segments.length - 1;
     for (let i = 0; i < checkLength; i++) {
       if (snake.segments[i].x === newHead.x && snake.segments[i].y === newHead.y) {
+        if (state.mode === 'endless') {
+          cutSnake(i);
+          break;
+        }
         gameOver();
         return;
       }
@@ -687,11 +762,32 @@
   // ============================================================
   // Overlay Helpers
   // ============================================================
-  function showOverlay(title, message) {
+  // The mode buttons are shown only on the start and game over screens.
+  function showOverlay(title, message, showModes) {
     overlayTitle.textContent = title;
     overlayMessage.textContent = message;
     overlayScore.classList.add('hidden');
+    modeSelect.classList.toggle('hidden', !showModes);
     overlay.classList.remove('faded');
+  }
+
+  function startMessage() {
+    return isTouchDevice ? 'Tap a mode to start' : 'Arrow keys choose a mode, Space starts';
+  }
+
+  function selectMode(mode) {
+    selectedMode = mode;
+    localStorage.setItem('snakeMode', mode);
+    for (const btn of modeButtons) {
+      const active = btn.dataset.mode === mode;
+      btn.classList.toggle('selected', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    // Show the best score of the selected mode before the game starts.
+    if (state.phase === 'start') {
+      state.highScore = loadHighScore(mode);
+      highScoreDisplay.textContent = 'Best: ' + state.highScore;
+    }
   }
 
   function hideOverlay() {
@@ -757,6 +853,18 @@
         startGame();
       }
     };
+    // A mode button selects its mode. The event then bubbles up to the overlay,
+    // whose handler starts the game in that mode.
+    for (const btn of modeButtons) {
+      const choose = () => {
+        selectMode(btn.dataset.mode);
+        // Remove focus so that a later Space or Enter does not press the button.
+        btn.blur();
+      };
+      btn.addEventListener('click', choose);
+      btn.addEventListener('touchend', choose);
+    }
+
     canvas.addEventListener('click', handleStartTap);
     overlay.addEventListener('click', handleStartTap);
     overlay.addEventListener('touchend', (e) => {
@@ -792,7 +900,8 @@
     Input.init();
     SoundFX.init();
 
-    showOverlay('Greedy Snake', 'Press Space or Tap to Start');
+    selectMode(selectedMode);
+    showOverlay('Greedy Snake', startMessage(), true);
     highScoreDisplay.textContent = 'Best: ' + state.highScore;
     requestAnimationFrame(loop);
   }

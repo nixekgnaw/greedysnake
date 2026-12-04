@@ -24,6 +24,16 @@
       <div id="overlay-content">
         <h1 id="overlay-title">Greedy Snake</h1>
         <p id="overlay-message">Press Space or Tap to Start</p>
+        <div id="mode-select" role="group" aria-label="Game mode">
+          <button class="mode-button" type="button" data-mode="normal" aria-pressed="true">
+            <span class="mode-name">Normal</span>
+            <span class="mode-hint">Biting yourself ends the game</span>
+          </button>
+          <button class="mode-button" type="button" data-mode="endless" aria-pressed="false">
+            <span class="mode-name">Endless</span>
+            <span class="mode-hint">Biting yourself cuts the tail</span>
+          </button>
+        </div>
         <p id="overlay-score" class="hidden"></p>
       </div>
     </div>
