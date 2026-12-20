@@ -5,6 +5,10 @@ Every change to the game is listed here, newest first. Changes collect under
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.1.0 (released 2026-12-20)
+
 ### 2026-12-20
 
 - Added the Daily Challenge, a third mode next to Normal and Endless. Every player gets the same run on the same day: the board is picked by the date, the rival and the monsters are always on, and the food, power-ups, rocks and monsters come from a sequence seeded by the date.
