@@ -16,7 +16,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 | Choose mode | Left / Right arrow on the start screen | Tap a mode button |
 | Start / Restart | Space / Enter | Tap |
 | Boost | Space, Shift or B | Boost button under the board |
-| Choose a board | Up / Down on the start screen | Board button |
+| Choose a board (Normal and Endless) | Up / Down on the start screen | Board button |
 | Monsters on or off | K on the start screen | Monsters button |
 | Rival on or off | R on the start screen | Rival snake button |
 | Pick a perk (Endless) | 1, 2, 3, or arrows and Enter | Tap a perk |
@@ -25,7 +25,10 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 
 ## Features
 
-- Two modes: Normal, and Endless, where biting yourself cuts the snake at the bite point instead of ending the game. After a bite, the score drops to match the new length and the speed returns to the starting speed
+- Three modes: Normal, Endless and Daily
+  - Normal: any crash ends the game
+  - Endless: biting yourself cuts the snake at the bite point instead of ending the game. After a bite, the score drops to match the new length and the speed returns to the starting speed
+  - Daily Challenge: one run with Normal rules that is the same for every player on the same day. The board changes every day, and the rival and the monsters are always on. The food, power-ups, rocks and monsters come from a sequence seeded by the date. The game keeps today's best score and a streak of days in a row with a finished Daily Challenge
 - Wrapping edges: the snake passes through the board edges, which are marked with a dashed border
 - Smooth interpolated movement at 60fps
 - Particle effects on eat and death
@@ -73,3 +76,18 @@ Then open `http://localhost:8080` in your browser.
 - Web Audio API
 - CSS3
 - No frameworks, no npm, no build step
+
+## Tests
+
+The tests run the game in Node with a small fake browser, so they need no packages:
+
+```bash
+node --test test/*.test.mjs
+```
+
+They check every mode on every board with an autopilot, and they check the Daily Challenge rules. GitHub Actions runs them on every push and pull request.
+
+## Changes and plans
+
+- [CHANGELOG.md](CHANGELOG.md) lists what changed in each release
+- [docs/ROADMAP.md](docs/ROADMAP.md) lists what comes next
