@@ -23,7 +23,7 @@ them into `main`, which updates the live page. Items near the top come first.
 2. How to play: a short first-run guide, then a "New!" card the first time each power-up, monster or rock appears.
 3. Lifetime statistics and achievements, for example "Eat 100 monsters", "Trap the rival 10 times" or "Reach a 7-day daily streak". Shown on a new Progress screen.
 4. Unlockable snake skins and board themes earned through achievements and play. This is the base for any later cosmetic store.
-5. Progressive Web App: a web manifest, an icon and a service worker, so the game works offline and can be installed on a phone home screen.
+5. Progressive Web App: a web manifest, an icon and a service worker, so the game works offline and can be installed on a phone home screen. Done in the `play-store` pull request, together with the Google Play preparation.
 
 ## Phase 2: Depth (weeks 5 to 8)
 

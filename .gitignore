@@ -1,0 +1,20 @@
+# Android signing keys must never be committed. Keep them in a safe place outside the repository.
+*.keystore
+*.jks
+keystore.properties
+
+# Files that Bubblewrap and Gradle generate when the Android app is built.
+android/app/
+android/gradle/
+android/build/
+android/.gradle/
+android/gradlew
+android/gradlew.bat
+android/*.gradle
+android/gradle.properties
+android/local.properties
+android/manifest-checksum.txt
+android/store_icon.png
+*.aab
+*.apk
+*.idsig
