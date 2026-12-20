@@ -52,10 +52,11 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 - High score saved in localStorage, separately for each mode
 - Responsive canvas — works on mobile
 - Pauses automatically when you switch tabs or the window loses focus
+- Installable web app: works offline after the first visit and can be added to a phone home screen
 
 ## Run Locally
 
-No build tools needed. Just serve the 3 files:
+No build tools needed. Just serve the folder:
 
 ```bash
 # Option 1: Python
@@ -86,6 +87,10 @@ node --test test/*.test.mjs
 ```
 
 They check every mode on every board with an autopilot, and they check the Daily Challenge rules. GitHub Actions runs them on every push and pull request.
+
+## Android app
+
+The Android app for Google Play is a Trusted Web Activity built with Bubblewrap. It opens the live page full screen, so web releases reach Android players without a new upload. See [docs/GOOGLE_PLAY.md](docs/GOOGLE_PLAY.md) for how to build and publish it, and [store/LISTING.md](store/LISTING.md) for the store texts. The privacy policy is [privacy.html](privacy.html).
 
 ## Changes and plans
 

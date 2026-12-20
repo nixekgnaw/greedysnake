@@ -4,6 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Greedy Snake</title>
+  <meta name="description" content="A calm, colorful snake game with monsters, power-ups, a rival snake and a Daily Challenge.">
+  <meta name="theme-color" content="#F5F0EB">
+  <!-- Web app manifest and icons: let players install the game and power the Android app. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/favicon-48.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -67,5 +73,14 @@
   </div>
 
   <script src="game.js"></script>
+  <script>
+    // Register the service worker so the game works offline and can be installed.
+    // It is skipped where service workers are not available, such as file:// pages.
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>

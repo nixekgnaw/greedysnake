@@ -5,7 +5,11 @@ Every change to the game is listed here, newest first. Changes collect under
 
 ## Unreleased
 
-Nothing yet.
+### 2026-12-20
+
+- The game is now an installable web app. A web app manifest, app icons and a service worker let players add it to a phone home screen and play offline after the first visit. This is roadmap item 5 of Phase 1.
+- Added a privacy policy page in English and Chinese.
+- Prepared the Google Play release: the Android app settings for Bubblewrap, the store texts in English and Chinese, a store icon, feature graphics and phone screenshots, and a publishing guide in docs/GOOGLE_PLAY.md.
 
 ## 1.1.0 (released 2026-12-20)
 
