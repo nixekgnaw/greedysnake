@@ -278,14 +278,107 @@
 
   // The selected game mode. "normal" ends the game when the snake bites itself.
   // "endless" cuts the snake at the bite point instead. The choice is remembered.
-  let selectedMode = localStorage.getItem('snakeMode') === 'endless' ? 'endless' : 'normal';
+  // "daily" is the Daily Challenge: Normal rules on a board, food and power-up
+  // sequence that are the same for everyone on the same day.
+  const MODES = ['normal', 'endless', 'daily'];
+  let selectedMode = MODES.includes(localStorage.getItem('snakeMode'))
+    ? localStorage.getItem('snakeMode') : 'normal';
   // Whether the rival snake joins the game. It is on unless the player turned it off.
   let rivalEnabled = localStorage.getItem('snakeRival') !== 'off';
   // Whether monsters appear. They are on unless the player turned them off.
   let monstersEnabled = localStorage.getItem('snakeMonsters') !== 'off';
 
+  // ============================================================
+  // Daily Challenge
+  // ============================================================
+  // The local calendar day as YYYY-MM-DD. A new challenge starts at midnight.
+  function dayKey(date) {
+    const d = date || new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  // The day before the given YYYY-MM-DD day, in the same format.
+  function previousDayKey(key) {
+    const parts = key.split('-').map(Number);
+    return dayKey(new Date(parts[0], parts[1] - 1, parts[2] - 1));
+  }
+
+  // Turns a string into a 32-bit seed (FNV-1a hash).
+  function hashString(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  // A small seeded random number generator (mulberry32). It returns numbers in
+  // [0, 1) like Math.random, and the same seed always gives the same sequence.
+  function seededRandom(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // The random source for gameplay: food, power-ups, rocks, monsters, the rival
+  // and perks. Effects such as particles keep using Math.random, so that they
+  // do not change the gameplay sequence. A Daily Challenge game replaces it
+  // with a generator seeded by the day.
+  let rng = Math.random;
+
+  // The board of the Daily Challenge changes every day.
+  function dailyLevelIndex(key) {
+    return hashString('board:' + key) % LEVELS.length;
+  }
+
+  // The best Daily Challenge score counts only for the day it was set.
+  function loadDailyBest(key) {
+    if (localStorage.getItem('snakeDailyBestDay') !== key) return 0;
+    return parseInt(localStorage.getItem('snakeDailyBest') || '0', 10);
+  }
+
+  // The number of days in a row with at least one finished Daily Challenge.
+  // A streak that missed yesterday has ended, so it reads as 0.
+  function loadDailyStreak(today) {
+    const last = localStorage.getItem('snakeDailyLast');
+    const streak = parseInt(localStorage.getItem('snakeDailyStreak') || '0', 10);
+    if (last === today || last === previousDayKey(today)) return streak;
+    return 0;
+  }
+
+  // Records a finished Daily Challenge for the streak and returns the streak.
+  function recordDailyPlayed(key) {
+    const last = localStorage.getItem('snakeDailyLast');
+    let streak = parseInt(localStorage.getItem('snakeDailyStreak') || '0', 10);
+    if (last === key) return streak;
+    streak = last === previousDayKey(key) ? streak + 1 : 1;
+    localStorage.setItem('snakeDailyStreak', String(streak));
+    localStorage.setItem('snakeDailyLast', key);
+    const best = parseInt(localStorage.getItem('snakeDailyBestStreak') || '0', 10);
+    if (streak > best) localStorage.setItem('snakeDailyBestStreak', String(streak));
+    return streak;
+  }
+
   function loadHighScore(mode) {
+    if (mode === 'daily') return loadDailyBest(dayKey());
     return parseInt(localStorage.getItem(Config.HIGH_SCORE_KEYS[mode]) || '0', 10);
+  }
+
+  // Saves the best score of the current game's mode.
+  function saveHighScore() {
+    if (state.mode === 'daily') {
+      localStorage.setItem('snakeDailyBestDay', state.dailyKey);
+      localStorage.setItem('snakeDailyBest', String(state.highScore));
+      return;
+    }
+    localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
   }
 
   // ============================================================
@@ -294,9 +387,16 @@
   function createInitialState() {
     const cx = Math.floor(Config.GRID_COLS / 2);
     const cy = Math.floor(Config.GRID_ROWS / 2);
+    const daily = selectedMode === 'daily';
+    const today = dayKey();
     return {
       phase: 'start',
       mode: selectedMode,
+      // The day of a Daily Challenge game. It stays fixed if the game runs past midnight.
+      dailyKey: daily ? today : null,
+      // The Daily Challenge always has the rival and the monsters, so that every
+      // player faces the same game.
+      monstersOn: daily || monstersEnabled,
       score: 0,
       highScore: loadHighScore(selectedMode),
       // The best score when this game started. It is used to announce a new record.
@@ -322,9 +422,9 @@
       },
       rocks: [],
       // The walls and portals of the selected level.
-      level: parseLevel(LEVELS[selectedLevel]),
+      level: parseLevel(LEVELS[daily ? dailyLevelIndex(today) : selectedLevel]),
       // The rival snake, or null when the rival is turned off.
-      rival: rivalEnabled ? createRival() : null,
+      rival: (daily || rivalEnabled) ? createRival() : null,
       rivalsTrapped: 0,
       // Crumbs from a trapped rival and berries from the berry power-up. Each
       // crumb has a kind: "crumb" or "berry".
@@ -403,6 +503,7 @@
   const boostButton = document.getElementById('boost-button');
   const levelButton = document.getElementById('level-button');
   const optionRow = document.getElementById('option-row');
+  const dailyInfo = document.getElementById('daily-info');
 
   // Touch devices get "Tap" wording in the pause message instead of keyboard hints.
   const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
@@ -500,7 +601,10 @@
       }
 
       // Up and Down choose the level on the start and game over screens.
-      if (state.phase === 'start' || state.phase === 'gameover') {
+      // The Daily Challenge has fixed settings, so these keys do nothing there.
+      const canChangeOptions = (state.phase === 'start' || state.phase === 'gameover') &&
+        selectedMode !== 'daily';
+      if (canChangeOptions) {
         if (['ArrowUp', 'ArrowDown', 'w', 'W', 's', 'S', 'l', 'L'].includes(key)) {
           e.preventDefault();
           const step = (key === 'ArrowUp' || key === 'w' || key === 'W') ? -1 : 1;
@@ -510,13 +614,13 @@
       }
 
       // R turns the rival on or off on the start and game over screens.
-      if ((key === 'r' || key === 'R') && (state.phase === 'start' || state.phase === 'gameover')) {
+      if ((key === 'r' || key === 'R') && canChangeOptions) {
         setRivalEnabled(!rivalEnabled);
         return;
       }
 
       // K turns the monsters on or off on the start and game over screens.
-      if ((key === 'k' || key === 'K') && (state.phase === 'start' || state.phase === 'gameover')) {
+      if ((key === 'k' || key === 'K') && canChangeOptions) {
         setMonstersEnabled(!monstersEnabled);
         return;
       }
@@ -528,12 +632,15 @@
         }
       }
 
-      // On the start and game over screens, the left and right keys switch the mode.
+      // On the start and game over screens, the left and right keys step through the modes.
       if (state.phase === 'start' || state.phase === 'gameover') {
-        const switchKeys = ['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'];
-        if (switchKeys.includes(key)) {
+        const backKeys = ['ArrowLeft', 'a', 'A'];
+        const nextKeys = ['ArrowRight', 'd', 'D'];
+        if (backKeys.includes(key) || nextKeys.includes(key)) {
           e.preventDefault();
-          selectMode(selectedMode === 'normal' ? 'endless' : 'normal');
+          const step = backKeys.includes(key) ? -1 : 1;
+          const index = MODES.indexOf(selectedMode);
+          selectMode(MODES[(index + step + MODES.length) % MODES.length]);
           return;
         }
       }
@@ -1830,7 +1937,7 @@
       }
     }
     if (free.length === 0) return null;
-    return free[Math.floor(Math.random() * free.length)];
+    return free[Math.floor(rng() * free.length)];
   }
 
   // The number of moves between two cells on a board whose edges wrap.
@@ -1854,7 +1961,7 @@
   }
 
   function pickFoodKind() {
-    let roll = Math.random();
+    let roll = rng();
     for (const kind of Object.keys(Config.FOODS)) {
       roll -= Config.FOODS[kind].weight;
       if (roll <= 0) return kind;
@@ -1877,7 +1984,7 @@
   }
 
   function pickPowerUpType() {
-    let roll = Math.random();
+    let roll = rng();
     for (const type of Object.keys(Config.POWERUPS)) {
       roll -= Config.POWERUPS[type].weight;
       if (roll <= 0) {
@@ -1893,13 +2000,13 @@
     // A new power-up can appear while another one's effect is running.
     if (state.powerUp.position) return;
     // The Lucky Charm perk raises the spawn chance.
-    if (Math.random() > Config.POWERUP_SPAWN_CHANCE * (1 + perkLevel('lucky'))) return;
+    if (rng() > Config.POWERUP_SPAWN_CHANCE * (1 + perkLevel('lucky'))) return;
     const pos = randomFreeCell();
     if (!pos) return;
     state.powerUp.position = pos;
     state.powerUp.type = pickPowerUpType();
     state.powerUp.despawnTimer = Config.POWERUP_DESPAWN_MIN +
-      Math.random() * (Config.POWERUP_DESPAWN_MAX - Config.POWERUP_DESPAWN_MIN);
+      rng() * (Config.POWERUP_DESPAWN_MAX - Config.POWERUP_DESPAWN_MIN);
   }
 
   // Adds a rock away from the head and out of the snake's straight path, so a
@@ -2037,8 +2144,8 @@
     if (safe.length === 0) return rival.direction;
 
     // The rival sometimes makes a random safe move, so it can be outplayed.
-    if (Math.random() < Config.RIVAL_MISTAKE_CHANCE) {
-      return safe[Math.floor(Math.random() * safe.length)];
+    if (rng() < Config.RIVAL_MISTAKE_CHANCE) {
+      return safe[Math.floor(rng() * safe.length)];
     }
 
     // Follow the shortest path to the food when it does not lead into a space
@@ -2192,7 +2299,7 @@
     rivalToggle.setAttribute('aria-pressed', String(enabled));
     rivalToggle.querySelector('.rival-state').textContent = enabled ? 'On' : 'Off';
     // The start screen shows the rival behind the overlay, so update it at once.
-    if (state.phase === 'start') state.rival = enabled ? createRival() : null;
+    if (state.phase === 'start' && selectedMode !== 'daily') state.rival = enabled ? createRival() : null;
   }
 
   // ============================================================
@@ -2205,7 +2312,7 @@
     state.score += points;
     if (state.score > state.highScore) {
       state.highScore = state.score;
-      localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
+      saveHighScore();
     }
     spawnFloatText(cell, '+' + points, color);
     return points;
@@ -2284,7 +2391,7 @@
       for (const dir of DIRECTIONS) {
         const next = wrapStep(item, dir);
         if (occupied.has(cellKey(next))) continue;
-        if (wrapDistance(next, head) < d && (!best || Math.random() < 0.5)) best = next;
+        if (wrapDistance(next, head) < d && (!best || rng() < 0.5)) best = next;
       }
       if (!best) return null;
       occupied.delete(cellKey(item));
@@ -2308,7 +2415,7 @@
   // Monsters
   // ============================================================
   function pickMonsterType() {
-    let roll = Math.random();
+    let roll = rng();
     for (const type of Object.keys(Config.MONSTERS)) {
       roll -= Config.MONSTERS[type].weight;
       if (roll <= 0) return type;
@@ -2318,12 +2425,12 @@
 
   // Called after each food. More monsters may be on the board as the game goes on.
   function maybeSpawnMonster() {
-    if (!monstersEnabled) return;
+    if (!state.monstersOn) return;
     const n = state.foodsEaten;
     if (n < Config.MONSTER_START) return;
     const cap = Math.min(Config.MONSTER_MAX, 1 + Math.floor((n - Config.MONSTER_START) / 8));
     if (state.monsters.length >= cap) return;
-    if (Math.random() > Config.MONSTER_SPAWN_CHANCE) return;
+    if (rng() > Config.MONSTER_SPAWN_CHANCE) return;
     const head = state.snake.segments[0];
     const cell = randomFreeCell((c) => wrapDistance(c, head) >= Config.MONSTER_SAFE_DISTANCE);
     if (!cell) return;
@@ -2336,13 +2443,13 @@
       prev: null,
       // A Spiker moves diagonally. The other kinds pick a direction each move.
       dir: type === 'spiker'
-        ? { x: Math.random() < 0.5 ? 1 : -1, y: Math.random() < 0.5 ? 1 : -1 }
+        ? { x: rng() < 0.5 ? 1 : -1, y: rng() < 0.5 ? 1 : -1 }
         : { x: 1, y: 0 },
       steps: 0,
       life: info.life,
       born: state.time,
       movedAt: state.time,
-      seed: Math.random() * 10,
+      seed: rng() * 10,
     });
     burstAt(cell, info.color, 10, 1);
     spawnFloatText(cell, info.name, info.color);
@@ -2411,8 +2518,8 @@
       options.sort((a, b) => near
         ? wrapDistance(b.cell, head) - wrapDistance(a.cell, head)
         : (target ? wrapDistance(a.cell, target) - wrapDistance(b.cell, target) : 0));
-      if (!near && Math.random() < 0.15) {
-        const o = options[Math.floor(Math.random() * options.length)];
+      if (!near && rng() < 0.15) {
+        const o = options[Math.floor(rng() * options.length)];
         m.dir = o.dir;
         return o.cell;
       }
@@ -2421,8 +2528,8 @@
     }
 
     // Jelly: wander, and sometimes sit still.
-    if (Math.random() < 0.3) return null;
-    const o = options[Math.floor(Math.random() * options.length)];
+    if (rng() < 0.3) return null;
+    const o = options[Math.floor(rng() * options.length)];
     m.dir = o.dir;
     return o.cell;
   }
@@ -2542,7 +2649,7 @@
   function rollPerkChoices() {
     const pool = Object.keys(Config.PERKS).filter(k => perkLevel(k) < Config.PERKS[k].max);
     for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rng() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     return pool.slice(0, 3);
@@ -2647,6 +2754,9 @@
   }
 
   function startGame() {
+    // A Daily Challenge game uses the generator for its day. Seed it before the
+    // first food is placed.
+    rng = selectedMode === 'daily' ? seededRandom(hashString('daily:' + dayKey())) : Math.random;
     state = createInitialState();
     if (state.rival) state.rival.born = state.time;
     spawnFood();
@@ -2699,7 +2809,7 @@
     const newRecord = state.score > state.startBest;
     if (state.score > state.highScore) {
       state.highScore = state.score;
-      localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
+      saveHighScore();
     }
 
     // Death particles — scatter each segment
@@ -2714,16 +2824,24 @@
       spawnParticles(px, py, 'rgb(' + r + ',' + g + ',' + b + ')', 4, 1.5);
     }
 
+    // A finished Daily Challenge counts toward the streak.
+    const streak = state.mode === 'daily' ? recordDailyPlayed(state.dailyKey) : 0;
+
     SoundFX.play('death');
-    showOverlay('Game Over', startMessage(), true);
+    showOverlay(state.mode === 'daily' ? 'Daily Challenge Over' : 'Game Over', startMessage(), true);
     overlayScore.classList.remove('hidden');
     overlayScore.innerHTML =
       (newRecord ? '<span class="new-record">New best!</span><br>' : '') +
       '<span class="score-line">Score: ' + state.score + '</span><br>' +
-      '<span class="score-line">Best: ' + state.highScore + '</span><br>' +
+      '<span class="score-line">' + (state.mode === 'daily' ? "Today's best: " : 'Best: ') +
+        state.highScore + '</span><br>' +
+      (state.mode === 'daily'
+        ? '<span class="stat-line">Daily streak: ' + streak + (streak === 1 ? ' day' : ' days') +
+          '</span><br><span class="stat-line">A new challenge starts at midnight</span><br>'
+        : '') +
       '<span class="stat-line">Longest combo: x' + state.combo.best + '</span>' +
       (state.rival ? '<br><span class="stat-line">Rivals trapped: ' + state.rivalsTrapped + '</span>' : '') +
-      (monstersEnabled ? '<br><span class="stat-line">Monsters eaten: ' + state.monstersEaten + '</span>' : '') +
+      (state.monstersOn ? '<br><span class="stat-line">Monsters eaten: ' + state.monstersEaten + '</span>' : '') +
       (state.rocksCrushed > 0 ? '<br><span class="stat-line">Rocks crushed: ' + state.rocksCrushed + '</span>' : '');
   }
 
@@ -2908,7 +3026,7 @@
       // over screen, and a later bite can lower the score again.
       if (state.score > state.highScore) {
         state.highScore = state.score;
-        localStorage.setItem(Config.HIGH_SCORE_KEYS[state.mode], String(state.highScore));
+        saveHighScore();
       }
 
       // Eat particles
@@ -2984,7 +3102,7 @@
     overlayMessage.textContent = message;
     overlayScore.classList.add('hidden');
     modeSelect.classList.toggle('hidden', !showModes);
-    optionRow.classList.toggle('hidden', !showModes);
+    updateModeOptions(showModes);
     perkSelect.classList.add('hidden');
     overlay.classList.remove('faded');
   }
@@ -3005,6 +3123,27 @@
     if (state.phase === 'start') {
       state.highScore = loadHighScore(mode);
       highScoreDisplay.textContent = 'Best: ' + state.highScore;
+      state.rival = (mode === 'daily' || rivalEnabled) ? createRival() : null;
+    }
+    // The board behind the overlay shows the board of the selected mode.
+    if (state.phase === 'start' || state.phase === 'gameover') {
+      state.level = parseLevel(LEVELS[mode === 'daily' ? dailyLevelIndex(dayKey()) : selectedLevel]);
+      updateModeOptions(true);
+    }
+  }
+
+  // On the start and game over screens, Normal and Endless show the option
+  // buttons. The Daily Challenge shows today's board and the streak instead.
+  function updateModeOptions(showModes) {
+    const daily = selectedMode === 'daily';
+    optionRow.classList.toggle('hidden', !showModes || daily);
+    dailyInfo.classList.toggle('hidden', !showModes || !daily);
+    if (daily) {
+      const today = dayKey();
+      const streak = loadDailyStreak(today);
+      dailyInfo.textContent = "Today's board: " + LEVELS[dailyLevelIndex(today)].name +
+        '. Rival and monsters on.' +
+        (streak > 0 ? ' Streak: ' + streak + (streak === 1 ? ' day' : ' days') : '');
     }
   }
 
@@ -3179,4 +3318,17 @@
   }
 
   init();
+
+  // The automated tests set this flag before loading the game. The hook lets
+  // them read the state without changing how the game plays. The page never
+  // sets the flag, so players never get the hook.
+  if (window.__SNAKE_TEST__) {
+    window.__snakeTestApi = {
+      getState: () => state,
+      startGame,
+      selectMode,
+      gameOver,
+      dayKey,
+    };
+  }
 })();

@@ -33,7 +33,13 @@
             <span class="mode-name">Endless</span>
             <span class="mode-hint">Crashes cut the tail instead</span>
           </button>
+          <button class="mode-button" type="button" data-mode="daily" aria-pressed="false">
+            <span class="mode-name">Daily</span>
+            <span class="mode-hint">One shared run each day</span>
+          </button>
         </div>
+        <!-- The Daily Challenge shows today's board and the player's streak here. -->
+        <p id="daily-info" class="hidden"></p>
         <div id="option-row">
           <!-- Cycles through the level layouts. -->
           <button id="level-button" class="option-button" type="button">

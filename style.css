@@ -137,12 +137,14 @@ body {
 #mode-select {
   display: flex;
   justify-content: center;
-  gap: 12px;
+  gap: 8px;
   margin: 16px 0 12px;
 }
 
 .mode-button {
-  width: 130px;
+  /* Three buttons share the row and shrink together on narrow screens. */
+  flex: 0 1 120px;
+  min-width: 0;
   padding: 10px 8px;
   border: 1.5px solid #D9CCC6;
   border-radius: 10px;
@@ -388,6 +390,14 @@ body {
 
 /* The id selectors above set display: flex, so hiding these groups needs an
    equally specific rule. */
+#daily-info {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  color: #6B5B73;
+  letter-spacing: 0.5px;
+}
+
+#daily-info.hidden,
 #mode-select.hidden,
 #perk-select.hidden,
 #option-row.hidden {
