@@ -1,0 +1,82 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The release is signed with the upload key, which stays on the build computer.
+// keystore.properties (never committed) holds its path, alias and passwords.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+// The game files at the root of the repository are copied into the app's
+// assets at build time, so the app always carries the current game.
+def gameRoot = rootProject.file('..')
+def generatedAssets = layout.buildDirectory.dir('generated/gameAssets')
+
+tasks.register('copyGameAssets', Copy) {
+    from(gameRoot) {
+        include 'index.html', 'game.js', 'style.css', 'manifest.webmanifest', 'privacy.html'
+        include 'icons/**'
+    }
+    into generatedAssets.map { it.dir('www') }
+}
+
+android {
+    namespace 'io.github.nixekgnaw.greedysnake'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.nixekgnaw.greedysnake'
+        minSdk 24
+        targetSdk 36
+        // Raise versionCode by one for every bundle uploaded to Google Play.
+        // versionName follows the latest release in CHANGELOG.md (a test checks it).
+        versionCode 2
+        versionName '1.4.0'
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += generatedAssets
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild') { dependsOn 'copyGameAssets' }
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
+}
