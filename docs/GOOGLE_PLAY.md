@@ -93,7 +93,7 @@ Follow **Building and signing the app bundle** above.
 
 1. In Play Console, open **Test and release > Testing > Internal testing** and create a release.
 2. Keep **Play App Signing** turned on when Play Console offers it.
-3. Upload `app-release-bundle.aab`, add yourself as a tester and roll out the release.
+3. Upload `android-app/app/build/outputs/bundle/release/app-release.aab`, add yourself as a tester and roll out the release.
 
 ### 7. Digital Asset Links (no longer needed)
 
