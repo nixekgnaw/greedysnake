@@ -80,9 +80,11 @@ android {
 tasks.named('preBuild') { dependsOn 'copyGameAssets' }
 
 // Uploads to Google Play from GitHub Actions (.github/workflows/play-release.yml).
-// The service account key comes from the ANDROID_PUBLISHER_CREDENTIALS environment
-// variable, so it is never stored in the repository.
+// There is no service account key. GitHub Actions signs in to Google Cloud with its
+// own short-lived token (workload identity federation) and acts as the play-uploader
+// service account, which Play Console allows to release Greedy Snake to testing tracks.
 play {
+    useApplicationDefaultCredentials = true
     // "alpha" is the API name of the closed testing track. Change it to "production"
     // once Google grants production access.
     track = 'alpha'

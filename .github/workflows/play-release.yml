@@ -7,10 +7,14 @@ name: Google Play release
 # It can also be started by hand: "check" uploads the bundle into a draft edit that
 # is thrown away (nothing reaches Google review or testers), "publish" sends it.
 #
-# Secrets live in the "google-play" environment, which only the main branch can use:
+# Google Play access uses no stored key. GitHub signs in to the Google Cloud project
+# greedy-snake-publishing through workload identity federation, which only accepts this
+# repository's main branch, and acts as play-uploader, which can only release
+# Greedy Snake to testing tracks.
+#
+# Upload key secrets live in the "google-play" environment:
 #   PLAY_UPLOAD_KEYSTORE_BASE64  upload keystore file, base64 encoded
 #   PLAY_UPLOAD_KEYSTORE_PASSWORD, PLAY_UPLOAD_KEY_ALIAS, PLAY_UPLOAD_KEY_PASSWORD
-#   PLAY_SERVICE_ACCOUNT_JSON    Google Cloud service account key (release access only)
 
 on:
   push:
@@ -27,6 +31,8 @@ on:
 
 permissions:
   contents: read
+  # Lets the job ask GitHub for a short-lived token that Google Cloud accepts.
+  id-token: write
 
 concurrency:
   group: google-play-release
@@ -93,6 +99,13 @@ jobs:
           } > android-app/keystore.properties
           echo "sdk.dir=$ANDROID_HOME" > android-app/local.properties
 
+      - name: Sign in to Google Cloud without a key
+        if: steps.decide.outputs.mode != 'skip'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/530569889822/locations/global/workloadIdentityPools/github/providers/github-actions
+          service_account: play-uploader@greedy-snake-publishing.iam.gserviceaccount.com
+
       - name: Write the release notes
         if: steps.decide.outputs.mode != 'skip'
         run: node .github/scripts/release-notes.mjs "${{ steps.decide.outputs.version }}" android-app/app/src/main/play/release-notes/en-US/default.txt
@@ -100,8 +113,6 @@ jobs:
       - name: Build, sign and upload
         if: steps.decide.outputs.mode != 'skip'
         working-directory: android-app
-        env:
-          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           chmod +x gradlew
           if [ "${{ steps.decide.outputs.mode }}" = "publish" ]; then
