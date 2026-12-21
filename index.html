@@ -44,22 +44,10 @@
           <button class="pause-action" type="button" data-action="restart">Restart</button>
           <button class="pause-action" type="button" data-action="menu">Menu</button>
         </div>
-        <div id="mode-select" role="group" aria-label="Game mode">
-          <button class="mode-button" type="button" data-mode="normal" aria-pressed="true">
-            <span class="mode-name">Normal</span>
-            <span class="mode-hint">Any crash ends the game</span>
-          </button>
-          <button class="mode-button" type="button" data-mode="endless" aria-pressed="false">
-            <span class="mode-name">Endless</span>
-            <span class="mode-hint">Crashes cut the tail instead</span>
-          </button>
-          <button class="mode-button" type="button" data-mode="daily" aria-pressed="false">
-            <span class="mode-name">Daily</span>
-            <span class="mode-hint">One shared run each day</span>
-          </button>
-        </div>
         <!-- The Daily Challenge shows today's board and the player's streak here. -->
         <p id="daily-info" class="hidden"></p>
+        <!-- The settings come before the mode buttons, because a tap on a mode
+             starts the game at once. -->
         <div id="option-row">
           <!-- Cycles through the level layouts. -->
           <button id="level-button" class="option-button" type="button">
@@ -68,6 +56,20 @@
           <!-- Turns the monsters on or off. -->
           <button id="monster-toggle" class="option-button" type="button" aria-pressed="true">
             Monsters: <span class="monster-state">On</span>
+          </button>
+        </div>
+        <div id="mode-select" role="group" aria-label="Game mode">
+          <button class="mode-button" type="button" data-mode="normal" aria-pressed="true">
+            <span class="mode-name">Normal</span>
+            <span class="mode-hint">One crash ends the game</span>
+          </button>
+          <button class="mode-button" type="button" data-mode="endless" aria-pressed="false">
+            <span class="mode-name">Endless</span>
+            <span class="mode-hint">Crashes cut your tail</span>
+          </button>
+          <button class="mode-button" type="button" data-mode="daily" aria-pressed="false">
+            <span class="mode-name">Daily</span>
+            <span class="mode-hint">Same run for everyone</span>
           </button>
         </div>
         <!-- Endless mode fills this list with three perk buttons every ten foods. -->

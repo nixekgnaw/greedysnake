@@ -1748,11 +1748,12 @@
     // text wrapped to fit. It fades in and out.
     drawTip() {
       const tip = state.tip;
-      if (!tip || (state.phase !== 'playing' && state.phase !== 'paused')) return;
+      // The pause screen covers the board, so the tip waits until the game resumes.
+      if (!tip || state.phase !== 'playing') return;
       const fadeIn = Math.min(1, (TIP_MS - tip.timeLeft) / 200);
       const fadeOut = Math.min(1, tip.timeLeft / 300);
       const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
-      const fontSize = Math.max(12, Math.round(canvasLogicalSize * 0.034));
+      const fontSize = Math.max(13, Math.round(canvasLogicalSize * 0.036));
       ctx.font = '600 ' + fontSize + 'px "Segoe UI", sans-serif';
       const maxWidth = canvasLogicalSize * 0.84;
       const lines = [];
@@ -2642,16 +2643,15 @@
     const streak = state.mode === 'daily' ? recordDailyPlayed(state.dailyKey) : 0;
 
     SoundFX.play('death');
-    showOverlay(state.mode === 'daily' ? 'Daily Challenge Over' : 'Game Over', 'Play again', true, 'gameover');
+    showOverlay('Game Over', playAgainMessage(), true, 'gameover');
     overlayScore.classList.remove('hidden');
     // Each part is one line on the game over screen.
     overlayScore.innerHTML = [
       newRecord ? '<span class="new-record">New best!</span>' : '',
-      '<span class="score-line">Score: ' + state.score + ' · ' +
-        (state.mode === 'daily' ? "Today's best: " : 'Best: ') + state.highScore + '</span>',
+      // The best score is already on the score line above the board.
+      '<span class="score-line">Score: ' + state.score + '</span>',
       state.mode === 'daily'
-        ? '<span class="stat-line">Daily streak: ' + streak + (streak === 1 ? ' day' : ' days') +
-          ' · Next challenge at midnight</span>'
+        ? '<span class="stat-line">Daily streak: ' + dayCount(streak) + '</span>'
         : '',
       // Statistics that are zero say nothing, so they are left out, and the
       // line is left out when no statistic is left.
@@ -2933,6 +2933,18 @@
     return isTouchDevice ? 'Tap a mode to start' : 'Arrow keys choose a mode, Space starts';
   }
 
+  // The game over screen says how to play again, because the mode buttons
+  // below it are what start the next game.
+  function playAgainMessage() {
+    return isTouchDevice ? 'Tap a mode to play again' : 'Space plays again';
+  }
+
+  // "1 day" or "5 days". The no-break space keeps the number and the word on
+  // one line, so a wrapped line never leaves "day" alone.
+  function dayCount(n) {
+    return n + '\u00A0' + (n === 1 ? 'day' : 'days');
+  }
+
   function selectMode(mode) {
     selectedMode = mode;
     localStorage.setItem('snakeMode', mode);
@@ -2972,8 +2984,7 @@
       const today = dayKey();
       const streak = loadDailyStreak(today);
       dailyInfo.textContent = "Today's board: " + LEVELS[dailyLevelIndex(today)].name +
-        '. Monsters on.' +
-        (streak > 0 ? ' Streak: ' + streak + (streak === 1 ? ' day' : ' days') : '');
+        (streak > 0 ? ' · Streak: ' + dayCount(streak) : '');
     }
   }
 
@@ -3003,6 +3014,9 @@
       ? 'Rock! Hitting it cuts your tail in half.'
       : 'Rock! Hitting it ends the game.',
     combo: () => 'Combo! Eat the next food before the bar runs out for bonus points.',
+    boost: () => isTouchDevice
+      ? 'Tap BOOST to trade one tail segment for a burst of speed.'
+      : 'Press Space to trade one tail segment for a burst of speed.',
     'powerup:double': () => 'Gold star: double points for a while.',
     'powerup:slow': () => 'Blue clock: the snake slows down for a while.',
     'powerup:ghost': () => 'Ghost: pass through rocks and your own body for a while.',
@@ -3040,6 +3054,8 @@
 
   // Counts down the tip on show and brings in the next one.
   function updateTips(dt) {
+    // Boost needs a segment to spare, so its tip comes once the snake has grown.
+    if (canBoost()) showTip('boost');
     if (state.tip) {
       state.tip.timeLeft -= dt;
       if (state.tip.timeLeft <= 0) state.tip = null;
