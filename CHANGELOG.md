@@ -7,6 +7,19 @@ Every change to the game is listed here, newest first. Changes collect under
 
 Nothing yet.
 
+## 1.3.0 (released 2026-12-21)
+
+### 2026-12-21 (evening)
+
+- Removed the rival snake, the computer-controlled snake that raced the player for food. Its on and off button, its R key, its sounds and its "Rivals trapped" statistic are gone, and the saved setting is cleared. The Daily Challenge now has only the monsters switched on.
+- Phones in portrait: the board now fills the width of the screen, the score line sits just above it, and a new arrow pad with the boost button sits just below it. The arrow pad grows on taller phones, so there are no large empty bands above and below. A swipe anywhere on the screen also steers.
+- The pause screen now shows only "Paused" with Resume, Restart and Menu buttons. Menu leaves the game and returns to the start screen.
+- The game over screen shows the score first, then "Play again" and the mode buttons, without the mode descriptions.
+- Added a sound on and off button next to the pause button, so phone players can mute the game. The "MUTE" label on the board is gone.
+- The Android back button, and the browser back button, now pause a running game instead of closing the app. Back on the pause or game over screen goes to the menu.
+- Bigger touch targets for the score line buttons, the option buttons and the feedback link. The page keeps clear of notches and the gesture bar.
+- App icon: the Android launcher icon artwork is larger, and it was checked in circle and rounded square shapes. Added a one-color icon to the web app manifest. The Android navigation bar no longer shows a dark divider line.
+
 ## 1.2.0 (released 2026-12-21)
 
 ### 2026-12-21

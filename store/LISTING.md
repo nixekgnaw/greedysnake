@@ -24,7 +24,7 @@ Greedy Snake
 
 **Short description**
 
-A calm snake game with monsters, power-ups, a rival snake and a daily challenge.
+A calm snake game with monsters, power-ups, boards with portals and a daily challenge.
 
 **Full description**
 
@@ -42,13 +42,12 @@ A BOARD FULL OF SURPRISES
 • Combo chains: eat quickly to earn bonus points.
 • Nine power-ups: crush rocks, double your score, slow time, pass through walls as a ghost, pull food with a magnet, freeze monsters and more.
 • Four monsters with their own behavior. Some run away and some hunt you, and every one of them can be eaten for big points.
-• A rival snake that races you for the food. Trap it with your body to break it into gold crumbs.
 • Four boards with walls and colored portals.
 • Boost: trade one segment for a burst of speed.
 
 MADE TO BE PLEASANT
 • Calm pastel art and gentle sound effects.
-• Swipe controls made for phones.
+• Made for phones: swipe anywhere or use the arrow pad, with a sound button and a pause menu.
 • Works offline after the first launch.
 • No ads, no accounts and no data collection. Your scores stay on your phone.
 
@@ -72,7 +71,7 @@ MADE TO BE PLEASANT
 
 **简短说明**
 
-治愈系贪吃蛇：怪物、道具、对手蛇和每日挑战。
+治愈系贪吃蛇：怪物、道具、传送门地图和每日挑战。
 
 **完整说明**
 
@@ -90,13 +89,12 @@ MADE TO BE PLEASANT
 • 连击：快速连续进食，获得额外分数。
 • 九种道具：碾碎石头、双倍得分、放慢时间、像幽灵一样穿墙、用磁铁吸来食物、冻住怪物等等。
 • 四种行为各不相同的怪物。有的会逃跑，有的会追你，每一种都可以吃掉，得到高分。
-• 一条和你抢食物的对手蛇。用身体困住它，它会碎成金色的碎屑。
 • 四张带墙壁和彩色传送门的地图。
 • 加速：用一节身体换取短暂的冲刺。
 
 轻松愉快的体验
 • 柔和的配色和轻柔的音效。
-• 专为手机设计的滑动操作。
+• 专为手机设计：在屏幕任意位置滑动，或使用方向键，还有声音开关和暂停菜单。
 • 首次打开后可以离线游戏。
 • 没有广告，不需要账号，不收集任何数据。你的成绩只保存在你的手机上。
 

@@ -9,12 +9,11 @@ const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRig
 const key = (x, y) => x + ',' + y;
 const wrap = (x, y) => [((x % COLS) + COLS) % COLS, ((y % ROWS) + ROWS) % ROWS];
 
-// Cells the autopilot avoids: walls, rocks, both snakes and hunting monsters.
+// Cells the autopilot avoids: walls, rocks, its own body and hunting monsters.
 function blockedCells(s) {
   const blocked = new Set(s.level.walls);
   for (const r of s.rocks) blocked.add(key(r.x, r.y));
   for (const seg of s.snake.segments.slice(0, -1)) blocked.add(key(seg.x, seg.y));
-  if (s.rival && s.rival.alive) for (const seg of s.rival.segments) blocked.add(key(seg.x, seg.y));
   return blocked;
 }
 
@@ -108,15 +107,14 @@ for (const mode of ['normal', 'endless', 'daily']) {
 test('the Daily Challenge gives the same board and food to everyone on the same day', () => {
   const day = new Date('2026-12-20T09:00:00');
   const a = loadGame({ storage: { snakeMode: 'daily', snakeLevel: 'open' }, now: day });
-  const b = loadGame({ storage: { snakeMode: 'daily', snakeLevel: 'fortress', snakeRival: 'off', snakeMonsters: 'off' }, now: day });
+  const b = loadGame({ storage: { snakeMode: 'daily', snakeLevel: 'fortress', snakeMonsters: 'off' }, now: day });
   a.key(' ');
   b.key(' ');
   const sa = a.api.getState();
   const sb = b.api.getState();
   assert.equal(sa.level.id, sb.level.id);
   assert.equal(JSON.stringify(sa.food), JSON.stringify(sb.food));
-  // The daily settings ignore the player's rival and monster switches.
-  assert.ok(sb.rival);
+  // The daily settings ignore the player's monster switch.
   assert.equal(sb.monstersOn, true);
 });
 

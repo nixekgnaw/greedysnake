@@ -318,14 +318,8 @@ body {
   background: rgba(229, 140, 138, 0.15);
 }
 
-#rival-toggle[aria-pressed="true"] {
-  border-color: #6F9C9E;
-  background: rgba(111, 156, 158, 0.15);
-}
-
 #level-button:focus-visible,
-#monster-toggle:focus-visible,
-#rival-toggle:focus-visible {
+#monster-toggle:focus-visible {
   outline: 2px solid #6F9C9E;
   outline-offset: 2px;
 }
@@ -413,9 +407,245 @@ body {
 }
 
 #feedback-link.hidden,
+/* The arrow pad is only for touch screens in portrait; see the media query below. */
+#dpad {
+  display: none;
+}
+
 #daily-info.hidden,
 #mode-select.hidden,
 #perk-select.hidden,
 #option-row.hidden {
   display: none;
+}
+
+/*
+ * Phones in portrait. The square board fills the width of the screen, the score
+ * line sits just above it, and the arrow pad and boost button sit just below it.
+ * The margins reserve room for them, so that the whole group is centered and the
+ * empty space above and below stays small.
+ */
+@media (pointer: coarse) and (orientation: portrait) {
+  :root {
+    /* Size of one arrow pad button. Taller screens get bigger buttons, which
+       fills the space under the board. */
+    --pad: clamp(54px, calc((100vh - 100vw - 90px) / 3.6), 92px);
+    /* Room under the board: the arrow pad plus its gaps. */
+    --below: calc(3 * var(--pad) + 8px + 40px);
+  }
+
+  @supports (height: 100dvh) {
+    :root {
+      --pad: clamp(54px, calc((100dvh - 100vw - 90px) / 3.6), 92px);
+    }
+  }
+
+  body {
+    /* Keep clear of notches and the gesture bar. */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  #game-container {
+    width: min(calc(100vw - 12px), calc(100vh - 72px - var(--below)));
+    height: min(calc(100vw - 12px), calc(100vh - 72px - var(--below)));
+    min-width: 240px;
+    min-height: 240px;
+    margin: 48px 0 var(--below);
+  }
+
+  @supports (height: 100dvh) {
+    #game-container {
+      width: min(calc(100vw - 12px), calc(100dvh - 72px - var(--below)));
+      height: min(calc(100vw - 12px), calc(100dvh - 72px - var(--below)));
+    }
+  }
+
+  #hud {
+    top: -42px;
+    font-size: 17px;
+  }
+
+  /* The arrow pad sits under the board, a little left of center, with the
+     boost button on its right. */
+  #dpad {
+    position: absolute;
+    top: calc(100% + 20px);
+    left: calc(50% - 1.5 * var(--pad) - 40px);
+    display: grid;
+    grid-template-columns: repeat(3, var(--pad));
+    grid-template-rows: repeat(3, var(--pad));
+    gap: 4px;
+  }
+
+  .dpad-button {
+    border: 1.5px solid #D9CCC6;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.55);
+    color: #6B5B73;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: none;
+  }
+
+  .dpad-button svg {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+  }
+
+  .dpad-button.pressed {
+    background: rgba(212, 160, 160, 0.3);
+    border-color: #D4A0A0;
+  }
+
+  .dpad-button[data-dir="up"] { grid-column: 2; grid-row: 1; }
+  .dpad-button[data-dir="left"] { grid-column: 1; grid-row: 2; }
+  .dpad-button[data-dir="right"] { grid-column: 3; grid-row: 2; }
+  .dpad-button[data-dir="down"] { grid-column: 2; grid-row: 3; }
+
+  #boost-button {
+    left: calc(50% + 1.5 * var(--pad) - 28px);
+    right: auto;
+    bottom: auto;
+    top: calc(100% + 20px + 1.5 * var(--pad) + 4px - 34px);
+    transform: none;
+  }
+
+  #boost-button.active {
+    transform: scale(1.1);
+  }
+}
+
+/* ---------- Screens ---------- */
+
+/* An empty message line takes no space, for example on the phone pause screen. */
+#overlay-message:empty {
+  display: none;
+}
+
+/* The game over screen shows the result first and leaves out the mode hints,
+   which the player has already seen on the start screen. */
+.overlay[data-screen="gameover"] .mode-hint {
+  display: none;
+}
+
+.overlay[data-screen="gameover"] #mode-select {
+  margin-top: 6px;
+}
+
+.overlay[data-screen="gameover"] #overlay-message {
+  margin-top: 10px;
+}
+
+/* Pause screen: Resume, Restart and Menu. */
+#pause-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+#pause-actions.hidden {
+  display: none;
+}
+
+.pause-action {
+  width: 180px;
+  min-height: 48px;
+  border: 1.5px solid #D9CCC6;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.6);
+  color: #6B5B73;
+  font-family: inherit;
+  font-size: 17px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pause-action.primary {
+  border-color: #D4A0A0;
+  background: #D4A0A0;
+  color: #FFFFFF;
+}
+
+.pause-action:focus-visible {
+  outline: 2px solid #6F9C9E;
+  outline-offset: 2px;
+}
+
+/* The sound and pause buttons sit together in the middle of the score line. */
+#hud-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#mute-button {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #6B5B73;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#mute-button svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+#mute-button .icon-muted,
+#mute-button[data-state="muted"] .icon-sound {
+  display: none;
+}
+
+#mute-button[data-state="muted"] .icon-muted {
+  display: block;
+}
+
+#mute-button:focus-visible {
+  background: rgba(107, 91, 115, 0.1);
+  outline: none;
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  /* Bigger targets for thumbs. */
+  #mute-button,
+  #pause-button {
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+  }
+
+  /* The boost button keeps its place next to the arrow pad, faded, when there
+     is no game, so the controls do not jump when a game starts. */
+  #boost-button.hidden {
+    display: flex;
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
+  #dpad.idle {
+    opacity: 0.45;
+  }
+}
+
+@media (pointer: coarse) {
+  /* Thumb-sized targets for the option buttons and the feedback link. */
+  .option-button {
+    min-height: 40px;
+  }
+
+  #feedback-link {
+    padding: 10px 14px;
+  }
 }
