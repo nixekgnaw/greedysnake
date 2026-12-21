@@ -61,3 +61,11 @@ test('the store graphics have the sizes Google Play requires', () => {
     }
   }
 });
+
+test('the Android app version matches the latest release in the changelog', () => {
+  const changelog = read('CHANGELOG.md');
+  const latest = changelog.match(/^## (\d+\.\d+\.\d+) \(released/m)[1];
+  const twa = JSON.parse(read('android/twa-manifest.json'));
+  assert.equal(twa.appVersionName, latest, 'set appVersionName in android/twa-manifest.json at each release');
+  assert.equal(twa.appVersion, latest, 'set appVersion in android/twa-manifest.json at each release');
+});
