@@ -2,6 +2,8 @@
 
 Every change to the game is listed here, newest first. Changes collect under
 "Unreleased" during the week and move under a version number at the weekly release.
+At each release, also set `appVersionName` and `appVersion` in `android/twa-manifest.json`
+to the new version number. A test fails if they differ.
 
 ## Unreleased
 

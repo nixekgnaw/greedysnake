@@ -135,6 +135,8 @@ then create a production release and send it for review. Google's review usually
 
 ## Later updates
 
+- Each web release also sets `appVersionName` and `appVersion` in `android/twa-manifest.json` to the new game version from `CHANGELOG.md`. A test checks that they match. Raise `appVersionCode` by one only when a new bundle is uploaded to Google Play; `bubblewrap update` does that for you.
+
 - Web changes, including the weekly releases, reach the Android app automatically.
 - If the Android wrapper changes, such as a new icon, a new name or a new required Android version, run `bubblewrap update` (it raises the version code), then `bubblewrap build`, and upload the new bundle.
 - Each August, Google raises the required target Android version. Updating Bubblewrap and running `bubblewrap update` picks up the new target.
