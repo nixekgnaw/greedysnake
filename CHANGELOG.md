@@ -5,6 +5,16 @@ Every change to the game is listed here, newest first. Changes collect under
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.2.0 (released 2026-12-21)
+
+### 2026-12-21
+
+- Fixed the game over screen on small phones. Its text ran past the board and covered the score line at the top. The screen now scales down to fit inside the board, and the score, the best score and the run statistics take fewer lines.
+- Added a "Send feedback" link to the start and game over screens. It opens a feedback form on the GitHub issues page and fills in whether the player uses the Android app, an installed web app or a browser.
+- Checked the start screen, the three mode buttons and the game over screen at phone sizes from 320 to 412 pixels wide, in portrait and landscape, with real taps in a mobile browser.
+
 ### 2026-12-20
 
 - The game is now an installable web app. A web app manifest, app icons and a service worker let players add it to a phone home screen and play offline after the first visit. This is roadmap item 5 of Phase 1.

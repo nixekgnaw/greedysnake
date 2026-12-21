@@ -52,6 +52,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 - High score saved in localStorage, separately for each mode
 - Responsive canvas — works on mobile
 - Pauses automatically when you switch tabs or the window loses focus
+- A "Send feedback" link on the start and game over screens opens a feedback form on the GitHub issues page
 - Installable web app: works offline after the first visit and can be added to a phone home screen
 
 ## Run Locally

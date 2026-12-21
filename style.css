@@ -79,6 +79,8 @@ body {
 #overlay-content {
   text-align: center;
   color: #6B5B73;
+  /* fitOverlay() scales the content down from its center on small screens. */
+  transform-origin: center center;
 }
 
 #overlay-content h1 {
@@ -397,6 +399,20 @@ body {
   letter-spacing: 0.5px;
 }
 
+/* A quiet text link under the start and game over screens. */
+#feedback-link {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  color: #6F9C9E;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#feedback-link.hidden,
 #daily-info.hidden,
 #mode-select.hidden,
 #perk-select.hidden,
