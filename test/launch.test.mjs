@@ -33,11 +33,32 @@ test('the feedback link shows on the start and game over screens only', () => {
 test('the game over statistics share one line', () => {
   const game = loadGame();
   game.api.startGame();
+  const s = game.api.getState();
+  s.combo.best = 3;
+  s.monstersEaten = 2;
   game.api.gameOver();
   const html = game.el('overlay-score').innerHTML;
   const statLines = html.match(/class="stat-line"/g) || [];
   assert.equal(statLines.length, 1);
-  assert.match(html, /Longest combo: x\d+ · Monsters eaten: \d+/);
+  assert.match(html, /Longest combo: x3 · Monsters eaten: 2/);
+});
+
+test('statistics that are zero are left out of the game over screen', () => {
+  const game = loadGame();
+  game.api.startGame();
+  game.api.gameOver();
+  const html = game.el('overlay-score').innerHTML;
+  assert.doesNotMatch(html, /Longest combo|Monsters eaten|Rocks crushed|stat-line/);
+  assert.doesNotMatch(html, /<br>$/);
+  assert.match(html, /Score: 0 · Best: 0/);
+});
+
+test('after a Daily Challenge the streak shows once, not twice', () => {
+  const game = loadGame({ storage: { snakeMode: 'daily' } });
+  game.api.startGame();
+  game.api.gameOver();
+  assert.match(game.el('overlay-score').innerHTML, /Daily streak: 1 day · Next challenge at midnight/);
+  assert.ok(game.el('daily-info').classList.contains('hidden'), "today's board line is hidden");
 });
 
 test('the rival snake is gone, and its old setting is cleared', () => {

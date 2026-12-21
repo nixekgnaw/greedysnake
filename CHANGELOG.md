@@ -7,6 +7,17 @@ to the new version number. A test fails if they differ.
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.4.0 (released 2026-12-21)
+
+### 2026-12-21
+
+- The game over screen leaves out statistics that are zero. A longest combo shows only when there was a combo, and monsters eaten shows only when the snake ate one. When nothing is left, the statistics line is gone.
+- After a Daily Challenge, the streak now shows once. The line with today's board and the streak under the mode buttons is hidden on that game over screen, because the score area already shows the streak. "A new challenge starts at midnight" is now "Next challenge at midnight".
+- Checked the start, Daily, pause and game over screens in a desktop browser 500 pixels wide. The phone layout with the arrow pad needs a touch screen, which this check could not copy.
+- Added three tests for the game over screen.
+
 ### 2026-12-20 (night)
 
 - Added first-time tips. The first time a player meets something new, a short line on the board explains it: how to steer at the start of the first game, walls and portals, the first rock, the first combo, each of the nine power-ups and each of the four monsters. The game keeps running while a tip shows, each tip shows for four seconds, and each one shows only once per device. The tip sits in the half of the board away from the snake's head, so it never hides what is right in front of the snake. Endless mode words the wall and rock tips for its own rules. This is the first part of roadmap item 2 of Phase 1.

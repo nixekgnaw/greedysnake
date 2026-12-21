@@ -2644,21 +2644,23 @@
     SoundFX.play('death');
     showOverlay(state.mode === 'daily' ? 'Daily Challenge Over' : 'Game Over', 'Play again', true, 'gameover');
     overlayScore.classList.remove('hidden');
-    overlayScore.innerHTML =
-      (newRecord ? '<span class="new-record">New best!</span><br>' : '') +
+    // Each part is one line on the game over screen.
+    overlayScore.innerHTML = [
+      newRecord ? '<span class="new-record">New best!</span>' : '',
       '<span class="score-line">Score: ' + state.score + ' · ' +
-        (state.mode === 'daily' ? "Today's best: " : 'Best: ') + state.highScore + '</span><br>' +
-      (state.mode === 'daily'
+        (state.mode === 'daily' ? "Today's best: " : 'Best: ') + state.highScore + '</span>',
+      state.mode === 'daily'
         ? '<span class="stat-line">Daily streak: ' + streak + (streak === 1 ? ' day' : ' days') +
-          ' · A new challenge starts at midnight</span><br>'
-        : '') +
-      // The run statistics share one line, which wraps on narrow screens, so that
-      // the game over screen fits inside the board on small phones.
-      '<span class="stat-line">' + [
-        'Longest combo: x' + state.combo.best,
-        state.monstersOn ? 'Monsters eaten: ' + state.monstersEaten : null,
+          ' · Next challenge at midnight</span>'
+        : '',
+      // Statistics that are zero say nothing, so they are left out, and the
+      // line is left out when no statistic is left.
+      statsLine([
+        state.combo.best >= 2 ? 'Longest combo: x' + state.combo.best : null,
+        state.monstersEaten > 0 ? 'Monsters eaten: ' + state.monstersEaten : null,
         state.rocksCrushed > 0 ? 'Rocks crushed: ' + state.rocksCrushed : null,
-      ].filter(Boolean).join(' · ') + '</span>';
+      ]),
+    ].filter(Boolean).join('<br>');
     fitOverlay();
   }
 
@@ -2953,10 +2955,19 @@
 
   // On the start and game over screens, Normal and Endless show the option
   // buttons. The Daily Challenge shows today's board and the streak instead.
+  // The run statistics share one line, which wraps on narrow screens.
+  function statsLine(items) {
+    const shown = items.filter(Boolean);
+    return shown.length ? '<span class="stat-line">' + shown.join(' · ') + '</span>' : '';
+  }
+
   function updateModeOptions(showModes) {
     const daily = selectedMode === 'daily';
+    // Right after a Daily Challenge, the game over screen already shows the
+    // streak, and the player has just seen today's board, so the line is hidden.
+    const justPlayedDaily = state.phase === 'gameover' && state.mode === 'daily';
     optionRow.classList.toggle('hidden', !showModes || daily);
-    dailyInfo.classList.toggle('hidden', !showModes || !daily);
+    dailyInfo.classList.toggle('hidden', !showModes || !daily || justPlayedDaily);
     if (daily) {
       const today = dayKey();
       const streak = loadDailyStreak(today);

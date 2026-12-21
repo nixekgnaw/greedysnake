@@ -20,8 +20,8 @@
     "path": "./upload-key.keystore",
     "alias": "upload"
   },
-  "appVersionName": "1.3.0",
-  "appVersionCode": 1,
+  "appVersionName": "1.4.0",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://nixekgnaw.github.io/greedysnake/manifest.webmanifest",
@@ -43,5 +43,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1.3.0"
+  "appVersion": "1.4.0"
 }
