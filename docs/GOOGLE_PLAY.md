@@ -1,30 +1,42 @@
 # Publishing Greedy Snake on Google Play
 
-The Android app is a Trusted Web Activity (TWA). A TWA is a small Android app that opens the
-live web game full screen in Chrome, with no address bar. Because it loads the live page, every
-weekly web release reaches Android players without a new upload. A new upload is needed only
-when the Android wrapper itself changes.
+The Android app is a regular Android app in `android-app/`. It shows the game in a WebView and
+carries the game files inside the app, so it works offline from the first launch and needs no
+website check. The build copies `index.html`, `game.js`, `style.css` and `icons/` from the root of
+this repository into the app, so every build has the current game. Web releases do not reach
+Android players by themselves: a new bundle has to be built and uploaded.
 
-The app is built with [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap), Google's
-command-line tool for TWAs. The settings are in `android/twa-manifest.json`.
+Until December 21, 2026 the app was a Trusted Web Activity built with Bubblewrap. Testers Community
+does not accept that kind of app, so it was replaced. The Bubblewrap settings were removed.
 
 | Setting | Value |
 |---------|-------|
 | Package name (permanent after the first upload) | `io.github.nixekgnaw.greedysnake` |
-| Opens | `https://nixekgnaw.github.io/greedysnake/` |
 | Target Android version | API 36 (Android 16), which Google Play requires for new apps |
 | Minimum Android version | API 24 (Android 7.0) |
-| Version | name 1.1.0, code 1 |
+| Version | set in `android-app/app/build.gradle` (versionName and versionCode) |
 | Upload key file and alias | `upload-key.keystore`, alias `upload` |
 
-## What is prepared in this repository
+## Building and signing the app bundle
 
-- `manifest.webmanifest`, `sw.js` and `icons/`: the web app manifest, an offline service worker and the app icons.
-- `privacy.html`: the privacy policy in English and Chinese.
-- `android/twa-manifest.json`: the Bubblewrap settings for the Android app.
-- `android/assetlinks.example.json`: the Digital Asset Links file to fill in and publish.
-- `store/LISTING.md`: the store texts in English and Chinese, and answers for the App content forms.
-- `store/graphics/` and `store/screenshots/`: the 512 px icon, feature graphics and phone screenshots.
+Build on the computer that holds the upload key. It needs JDK 17 or later and the Android SDK
+(the SDK that Bubblewrap installed earlier works). Never commit the key or its passwords.
+
+1. Get the latest code: `git clone https://github.com/nixekgnaw/greedysnake.git` or `git pull`.
+2. In `android-app/`, create `local.properties` with the SDK path, for example
+   `sdk.dir=C:\\Users\\you\\.bubblewrap\\android_sdk`.
+3. In `android-app/`, create `keystore.properties` (it is ignored by git):
+
+   ```properties
+   storeFile=C:/Users/you/greedysnake-android/upload-key.keystore
+   storePassword=...
+   keyAlias=upload
+   keyPassword=...
+   ```
+
+4. Run `gradlew bundleRelease` (Windows) or `./gradlew bundleRelease`. The signed bundle is
+   `android-app/app/build/outputs/bundle/release/app-release.aab`.
+5. Raise `versionCode` in `android-app/app/build.gradle` by one before each new upload.
 
 ## Steps that only Kexin can do
 
@@ -75,18 +87,7 @@ keytool -genkeypair -v -keystore upload-key.keystore -alias upload \
 
 ### 5. Build the app bundle
 
-```bash
-npm install -g @bubblewrap/cli
-cd ~/greedysnake-android
-curl -o twa-manifest.json \
-  https://raw.githubusercontent.com/nixekgnaw/greedysnake/main/android/twa-manifest.json
-bubblewrap update --skipVersionUpgrade
-bubblewrap build
-```
-
-- The first Bubblewrap run offers to download JDK 17 and the Android SDK, and asks you to accept the Android SDK license. That choice is yours.
-- `bubblewrap build` asks for the two key passwords. It writes `app-release-bundle.aab`, which goes to Google Play, and `app-release-signed.apk`, which you can install on your own phone.
-- To try the app on your phone first, connect the phone with USB debugging on and run `bubblewrap install`. Until step 7 is done, the app shows a small address bar at the top. That is expected.
+Follow **Building and signing the app bundle** above.
 
 ### 6. Upload to internal testing
 
@@ -94,23 +95,10 @@ bubblewrap build
 2. Keep **Play App Signing** turned on when Play Console offers it.
 3. Upload `app-release-bundle.aab`, add yourself as a tester and roll out the release.
 
-### 7. Publish the Digital Asset Links file
+### 7. Digital Asset Links (no longer needed)
 
-This file proves that the app and the website belong to the same owner, which removes the address bar.
-It must be at the root of the domain, so it goes in the `nixekgnaw.github.io` repository, not in this one.
-
-1. In Play Console, open **Test and release > Setup > App signing** (also called App integrity). Copy the **SHA-256 certificate fingerprint** of the **App signing key certificate**.
-2. In `~/greedysnake-android`, run:
-
-   ```bash
-   bubblewrap fingerprint add <PASTE_THE_SHA-256_HERE>
-   bubblewrap fingerprint generateAssetLinks
-   ```
-
-   This writes `assetlinks.json` with both the Play key and your upload key. `android/assetlinks.example.json` shows the expected shape.
-3. In the `nixekgnaw.github.io` repository, add the file as `.well-known/assetlinks.json`.
-4. GitHub Pages skips folders that start with a dot unless it is told otherwise. If that repository has a `_config.yml`, add the line `include: [".well-known"]` to it. If it has no `_config.yml`, add an empty file named `.nojekyll` at its root.
-5. Check that https://nixekgnaw.github.io/.well-known/assetlinks.json shows the file, then reopen the app. The address bar should be gone.
+The regular Android app does not need `.well-known/assetlinks.json`. The file that is already live on
+nixekgnaw.github.io does no harm and can stay.
 
 ### 8. Fill in the store listing and the App content forms
 
@@ -135,8 +123,5 @@ then create a production release and send it for review. Google's review usually
 
 ## Later updates
 
-- Each web release also sets `appVersionName` and `appVersion` in `android/twa-manifest.json` to the new game version from `CHANGELOG.md`. A test checks that they match. Raise `appVersionCode` by one only when a new bundle is uploaded to Google Play; `bubblewrap update` does that for you.
-
-- Web changes, including the weekly releases, reach the Android app automatically.
-- If the Android wrapper changes, such as a new icon, a new name or a new required Android version, run `bubblewrap update` (it raises the version code), then `bubblewrap build`, and upload the new bundle.
-- Each August, Google raises the required target Android version. Updating Bubblewrap and running `bubblewrap update` picks up the new target.
+- Each release sets `versionName` in `android-app/app/build.gradle` to the new game version from `CHANGELOG.md`. A test checks that they match.
+- Web changes reach Android players only when a new bundle is built and uploaded. Raise `versionCode` by one for each upload.

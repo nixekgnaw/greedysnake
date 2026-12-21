@@ -40,16 +40,19 @@ test('every file the service worker caches exists', () => {
   for (const f of files) assert.ok(existsSync(path.join(root, f)), `${f} is missing`);
 });
 
-test('the Android app settings match the web app', () => {
-  const twa = JSON.parse(read('android/twa-manifest.json'));
-  const manifest = JSON.parse(read('manifest.webmanifest'));
-  assert.equal(twa.host, 'nixekgnaw.github.io');
-  assert.equal(twa.startUrl, '/greedysnake/');
-  assert.equal(twa.name, manifest.name);
-  assert.equal(twa.packageId, 'io.github.nixekgnaw.greedysnake');
-  assert.equal(twa.iconUrl, 'https://nixekgnaw.github.io/greedysnake/' + manifest.icons.find((i) => i.sizes === '512x512' && i.purpose === 'any').src);
-  // The signing key must stay out of the repository.
-  assert.ok(!existsSync(path.join(root, 'android', twa.signingKey.path)), 'the signing key must not be committed');
+test('the Android app is a regular app with the game files inside', () => {
+  const gradle = read('android-app/app/build.gradle');
+  assert.match(gradle, /applicationId 'io\.github\.nixekgnaw\.greedysnake'/);
+  assert.match(gradle, /targetSdk 36/);
+  // Every file the page loads must be copied into the app's assets.
+  for (const file of ['index.html', 'game.js', 'style.css']) {
+    assert.ok(gradle.includes(`'${file}'`), `${file} must be copied into the app`);
+  }
+  const activity = read('android-app/app/src/main/java/io/github/nixekgnaw/greedysnake/MainActivity.java');
+  assert.ok(activity.includes('WebViewAssetLoader'), 'the app must load the packaged game files');
+  assert.ok(activity.includes('GreedySnakeApp/'), 'the app must mark its user agent so the game can tell');
+  // The signing key and its passwords must stay out of the repository.
+  assert.ok(!existsSync(path.join(root, 'android-app', 'keystore.properties')), 'keystore.properties must not be committed');
 });
 
 test('the store graphics have the sizes Google Play requires', () => {
@@ -65,7 +68,7 @@ test('the store graphics have the sizes Google Play requires', () => {
 test('the Android app version matches the latest release in the changelog', () => {
   const changelog = read('CHANGELOG.md');
   const latest = changelog.match(/^## (\d+\.\d+\.\d+) \(released/m)[1];
-  const twa = JSON.parse(read('android/twa-manifest.json'));
-  assert.equal(twa.appVersionName, latest, 'set appVersionName in android/twa-manifest.json at each release');
-  assert.equal(twa.appVersion, latest, 'set appVersion in android/twa-manifest.json at each release');
+  const gradle = read('android-app/app/build.gradle');
+  assert.equal(gradle.match(/versionName '([^']+)'/)[1], latest, 'set versionName in android-app/app/build.gradle at each release');
+  assert.ok(Number(gradle.match(/versionCode (\d+)/)[1]) >= 2, 'versionCode must be above the first upload');
 });

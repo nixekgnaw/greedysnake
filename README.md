@@ -90,7 +90,7 @@ They check every mode on every board with an autopilot, and they check the Daily
 
 ## Android app
 
-The Android app for Google Play is a Trusted Web Activity built with Bubblewrap. It opens the live page full screen, so web releases reach Android players without a new upload. See [docs/GOOGLE_PLAY.md](docs/GOOGLE_PLAY.md) for how to build and publish it, and [store/LISTING.md](store/LISTING.md) for the store texts. The privacy policy is [privacy.html](privacy.html).
+The Android app for Google Play is a regular Android app in `android-app/` that carries the game files inside it, so it works offline. See [docs/GOOGLE_PLAY.md](docs/GOOGLE_PLAY.md) for how to build and publish it, and [store/LISTING.md](store/LISTING.md) for the store texts. The privacy policy is [privacy.html](privacy.html).
 
 ## Changes and plans
 

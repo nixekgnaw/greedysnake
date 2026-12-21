@@ -18,3 +18,9 @@ android/store_icon.png
 *.aab
 *.apk
 *.idsig
+
+# Build output of the native Android app in android-app/.
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties

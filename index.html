@@ -96,7 +96,9 @@
   <script>
     // Register the service worker so the game works offline and can be installed.
     // It is skipped where service workers are not available, such as file:// pages.
-    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // The Android app carries the game files itself, so it needs no service worker.
+    const inAndroidApp = /GreedySnakeApp\//.test(navigator.userAgent || '');
+    if ('serviceWorker' in navigator && location.protocol === 'https:' && !inAndroidApp) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('sw.js').catch(() => {});
       });
