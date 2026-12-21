@@ -1,0 +1,115 @@
+name: Google Play release
+
+# Builds, signs and uploads the Android app to Google Play, then sends it to review.
+#
+# It runs by itself when a push to main changes versionName in
+# android-app/app/build.gradle, which happens at every weekly release.
+# It can also be started by hand: "check" uploads the bundle into a draft edit that
+# is thrown away (nothing reaches Google review or testers), "publish" sends it.
+#
+# Secrets live in the "google-play" environment, which only the main branch can use:
+#   PLAY_UPLOAD_KEYSTORE_BASE64  upload keystore file, base64 encoded
+#   PLAY_UPLOAD_KEYSTORE_PASSWORD, PLAY_UPLOAD_KEY_ALIAS, PLAY_UPLOAD_KEY_PASSWORD
+#   PLAY_SERVICE_ACCOUNT_JSON    Google Cloud service account key (release access only)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - android-app/app/build.gradle
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check = upload to a draft that is thrown away; publish = send to Google review'
+        type: choice
+        options: [check, publish]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: google-play-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: google-play
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Decide whether to upload
+        id: decide
+        run: |
+          version=$(grep -oP "versionName '\K[^']+" android-app/app/build.gradle)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "mode=${{ inputs.mode }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # On a push, upload only when versionName changed in this push.
+          before=$(git show HEAD^:android-app/app/build.gradle 2>/dev/null | grep -oP "versionName '\K[^']+" || true)
+          if [ "$before" != "$version" ]; then
+            echo "versionName changed from '$before' to '$version'"
+            echo "mode=publish" >> "$GITHUB_OUTPUT"
+          else
+            echo "versionName is still '$version', so there is nothing to upload"
+            echo "mode=skip" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.decide.outputs.mode != 'skip'
+        with:
+          node-version: 22
+
+      - name: Run the game tests
+        if: steps.decide.outputs.mode != 'skip'
+        run: node --test test/*.test.mjs
+
+      - uses: actions/setup-java@v4
+        if: steps.decide.outputs.mode != 'skip'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Write the signing settings
+        if: steps.decide.outputs.mode != 'skip'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/upload.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          {
+            echo "storeFile=$keystore"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android-app/keystore.properties
+          echo "sdk.dir=$ANDROID_HOME" > android-app/local.properties
+
+      - name: Write the release notes
+        if: steps.decide.outputs.mode != 'skip'
+        run: node .github/scripts/release-notes.mjs "${{ steps.decide.outputs.version }}" android-app/app/src/main/play/release-notes/en-US/default.txt
+
+      - name: Build, sign and upload
+        if: steps.decide.outputs.mode != 'skip'
+        working-directory: android-app
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.decide.outputs.mode }}" = "publish" ]; then
+            ./gradlew --no-daemon publishReleaseBundle
+          else
+            ./gradlew --no-daemon publishReleaseBundle --no-commit
+          fi
+
+      - name: Remove the signing files
+        if: always()
+        run: rm -f android-app/keystore.properties "$RUNNER_TEMP/upload.keystore"

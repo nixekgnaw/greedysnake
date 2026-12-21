@@ -1,3 +1,6 @@
 plugins {
     id 'com.android.application' version '8.11.1' apply false
+    // Gradle Play Publisher uploads the bundle to Google Play. Version 3.x is the line
+    // for Android Gradle Plugin 8; 4.x needs Android Gradle Plugin 9.
+    id 'com.github.triplet.play' version '3.13.0' apply false
 }
