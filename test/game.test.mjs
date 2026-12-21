@@ -196,3 +196,64 @@ test('the start screen shows the daily board instead of the option buttons', () 
   assert.ok(!game.el('option-row').classList.contains('hidden'));
   assert.ok(game.el('daily-info').classList.contains('hidden'));
 });
+
+test('the first game shows a steering tip, and later games do not', () => {
+  const first = loadGame();
+  first.key(' ');
+  first.advance(100);
+  const tip = first.api.getState().tip;
+  assert.ok(tip, 'a tip should show at the start of the first game');
+  assert.equal(tip.id, 'start');
+  assert.match(tip.text, /steer/);
+  assert.match(first.store.get('snakeTipsSeen'), /"start"/);
+
+  const later = loadGame({ storage: { snakeTipsSeen: first.store.get('snakeTipsSeen') } });
+  later.key(' ');
+  later.advance(100);
+  assert.equal(later.api.getState().tip, null);
+});
+
+test('tips queue up and each one shows for a few seconds', () => {
+  const game = loadGame({ storage: { snakeLevel: 'twin' } });
+  game.key(' ');
+  game.advance(100);
+  const s = game.api.getState();
+  assert.equal(s.tip.id, 'start');
+  assert.equal(s.tipQueue.join(), 'walls');
+  // Feed the tip timer directly so the snake does not have to survive.
+  game.api.updateTips(4000);
+  assert.equal(game.api.getState().tip.id, 'walls');
+  assert.match(game.api.getState().tip.text, /Walls end the game/);
+  game.api.updateTips(4000);
+  assert.equal(game.api.getState().tip, null);
+});
+
+test('a tip that never reached the screen comes back in the next game', () => {
+  const game = loadGame({ storage: { snakeLevel: 'twin' } });
+  game.key(' ');
+  game.advance(100);
+  game.api.gameOver();
+  assert.doesNotMatch(game.store.get('snakeTipsSeen'), /walls/);
+  game.key(' ');
+  game.advance(100);
+  assert.equal(game.api.getState().tip.id, 'walls');
+});
+
+test('Endless mode words the wall tip for its rules', () => {
+  const game = loadGame({ storage: { snakeLevel: 'twin', snakeMode: 'endless', snakeTipsSeen: '["start"]' } });
+  game.key(' ');
+  game.advance(100);
+  assert.match(game.api.getState().tip.text, /cuts your tail/);
+});
+
+test('long play meets power-ups, rocks and monsters and explains each one once', () => {
+  const game = loadGame({ storage: { snakeMode: 'endless' } });
+  game.key(' ');
+  play(game, 180000);
+  const seen = JSON.parse(game.store.get('snakeTipsSeen'));
+  assert.ok(seen.includes('start'));
+  assert.ok(seen.includes('rock'));
+  assert.ok(seen.some(id => id.startsWith('powerup:')));
+  assert.ok(seen.some(id => id.startsWith('monster:')));
+  assert.equal(new Set(seen).size, seen.length);
+});
