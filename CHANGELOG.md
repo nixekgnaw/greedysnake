@@ -5,7 +5,10 @@ Every change to the game is listed here, newest first. Changes collect under
 
 ## Unreleased
 
-Nothing yet.
+### 2026-12-20 (night)
+
+- Added first-time tips. The first time a player meets something new, a short line on the board explains it: how to steer at the start of the first game, walls and portals, the first rock, the first combo, each of the nine power-ups and each of the four monsters. The game keeps running while a tip shows, each tip shows for four seconds, and each one shows only once per device. The tip sits in the half of the board away from the snake's head, so it never hides what is right in front of the snake. Endless mode words the wall and rock tips for its own rules. This is the first part of roadmap item 2 of Phase 1.
+- Added five tests for the tips.
 
 ## 1.3.0 (released 2026-12-21)
 

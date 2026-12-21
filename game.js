@@ -440,6 +440,9 @@
       perkChoices: [],
       perkOpenedAt: 0,
       floatTexts: [],
+      // The first-time tip on show, and the tips waiting behind it.
+      tip: null,
+      tipQueue: [],
       particles: [],
       tickInterval: Config.BASE_TICK_MS,
       // Points earned since the speed was last reset. The speed is derived from
@@ -1741,6 +1744,59 @@
       ctx.fillText('COMBO x' + combo.count, cx, by - 5);
     },
 
+    // The first-time tip: a rounded panel near the top of the board, with the
+    // text wrapped to fit. It fades in and out.
+    drawTip() {
+      const tip = state.tip;
+      if (!tip || (state.phase !== 'playing' && state.phase !== 'paused')) return;
+      const fadeIn = Math.min(1, (TIP_MS - tip.timeLeft) / 200);
+      const fadeOut = Math.min(1, tip.timeLeft / 300);
+      const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+      const fontSize = Math.max(12, Math.round(canvasLogicalSize * 0.034));
+      ctx.font = '600 ' + fontSize + 'px "Segoe UI", sans-serif';
+      const maxWidth = canvasLogicalSize * 0.84;
+      const lines = [];
+      let line = '';
+      for (const word of tip.text.split(' ')) {
+        const next = line ? line + ' ' + word : word;
+        if (line && ctx.measureText(next).width > maxWidth) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = next;
+        }
+      }
+      if (line) lines.push(line);
+      const lineHeight = fontSize * 1.3;
+      const padX = fontSize * 0.9;
+      const padY = fontSize * 0.6;
+      const textWidth = Math.max(...lines.map(l => ctx.measureText(l).width));
+      const w = textWidth + padX * 2;
+      const h = lines.length * lineHeight + padY * 2;
+      const x = (canvasLogicalSize - w) / 2;
+      // The panel sits in the half of the board away from the head, so it never
+      // hides what is right in front of the snake. At the top it sits below the
+      // power-up timer, and at the bottom above the combo bar.
+      const headInTop = state.snake.segments[0].y < Config.GRID_ROWS / 2;
+      const y = headInTop ? canvasLogicalSize - h - 34 : 34;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.strokeStyle = 'rgba(107, 91, 115, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 10); else ctx.rect(x, y, w, h);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = Config.COLORS.text;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      lines.forEach((l, i) => {
+        ctx.fillText(l, canvasLogicalSize / 2, y + padY + lineHeight * (i + 0.5));
+      });
+      ctx.textBaseline = 'alphabetic';
+      ctx.globalAlpha = 1;
+    },
+
     drawFloatTexts() {
       ctx.textAlign = 'center';
       ctx.font = 'bold 15px "Segoe UI", sans-serif';
@@ -1840,6 +1896,7 @@
       this.drawPowerUpTimer();
       this.drawCombo();
       this.drawFloatTexts();
+      this.drawTip();
       this.drawModeIndicator();
       this.drawMuteIndicator();
       ctx.restore();
@@ -1946,6 +2003,7 @@
     if (!pos) return;
     state.powerUp.position = pos;
     state.powerUp.type = pickPowerUpType();
+    showTip('powerup:' + state.powerUp.type);
     state.powerUp.despawnTimer = Config.POWERUP_DESPAWN_MIN +
       rng() * (Config.POWERUP_DESPAWN_MAX - Config.POWERUP_DESPAWN_MIN);
   }
@@ -1973,6 +2031,7 @@
     });
     if (!pos) return;
     state.rocks.push({ x: pos.x, y: pos.y, born: state.time });
+    showTip('rock');
   }
 
   // Called after each food. A food eaten inside the combo window raises the
@@ -1984,6 +2043,7 @@
     if (combo.count >= 2) {
       combo.pop = 1;
       SoundFX.play('combo');
+      showTip('combo');
     }
     return Math.min(combo.count - 1, Config.COMBO_MAX_BONUS);
   }
@@ -2179,6 +2239,7 @@
     });
     burstAt(cell, info.color, 10, 1);
     spawnFloatText(cell, info.name, info.color);
+    showTip('monster:' + type);
     if (!info.prey) SoundFX.play('monster');
   }
 
@@ -2485,6 +2546,8 @@
     state = createInitialState();
     spawnFood();
     state.phase = 'playing';
+    showTip('start');
+    if (state.level.walls.size > 0) showTip('walls');
     // One history entry per game, so that the back button pauses instead of
     // leaving the app. A restart reuses the entry that is already there.
     if (window.history && history.pushState && !(history.state && history.state.greedySnake)) {
@@ -2908,6 +2971,77 @@
   }
 
   // ============================================================
+  // First-time tips
+  // ============================================================
+  // A short line at the top of the board explains each thing the first time
+  // the player meets it. The game keeps running while a tip shows. Each tip
+  // shows once per device, and the seen tips are saved in localStorage.
+  const TIP_MS = 4000;
+  const TIP_STORAGE_KEY = 'snakeTipsSeen';
+
+  // The text of a tip can depend on the mode, because a crash ends a Normal or
+  // Daily game but only cuts the snake in Endless mode.
+  const TIPS = {
+    start: () => isTouchDevice
+      ? 'Swipe or use the arrows to steer. Eat food to grow.'
+      : 'Arrow keys or WASD steer. Eat food to grow.',
+    walls: () => state.mode === 'endless'
+      ? 'Hitting a wall cuts your tail. Portals take you to the portal of the same color.'
+      : 'Walls end the game. Portals take you to the portal of the same color.',
+    rock: () => state.mode === 'endless'
+      ? 'Rock! Hitting it cuts your tail in half.'
+      : 'Rock! Hitting it ends the game.',
+    combo: () => 'Combo! Eat the next food before the bar runs out for bonus points.',
+    'powerup:double': () => 'Gold star: double points for a while.',
+    'powerup:slow': () => 'Blue clock: the snake slows down for a while.',
+    'powerup:ghost': () => 'Ghost: pass through rocks and your own body for a while.',
+    'powerup:magnet': () => 'Magnet: pulls nearby food toward you.',
+    'powerup:freeze': () => 'Snowflake: freezes every monster for a while.',
+    'powerup:crusher': () => 'Hammer: eat rocks for 2 points each for a while.',
+    'powerup:blast': () => 'Bomb: breaks the rocks and monsters near your head.',
+    'powerup:basket': () => 'Berries: scatters 5 bonus berries to eat.',
+    'powerup:trim': () => 'Scissors: trims up to 4 segments off your tail.',
+    'monster:jelly': () => 'Jelly: slow and easy to catch. Eat it for 5 points.',
+    'monster:nibbler': () => 'Nibbler: steals your food and runs away. Eat it for 8 points.',
+    'monster:spiker': () => 'Spiker: bounces around the board. Eat it for 10 points.',
+    'monster:watcher': () => 'Watcher: drifts toward you. Eat it for 12 points.',
+  };
+
+  function loadTipsSeen() {
+    try {
+      const list = JSON.parse(localStorage.getItem(TIP_STORAGE_KEY) || '[]');
+      return new Set(Array.isArray(list) ? list : []);
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  const tipsSeen = loadTipsSeen();
+
+  // Queues the tip with this id if the player has not seen it yet. A tip counts
+  // as seen only once it is on the screen, so a tip that was still waiting when
+  // the game ended comes back in a later game.
+  function showTip(id) {
+    if (!TIPS[id] || tipsSeen.has(id) || state.tipQueue.includes(id)) return;
+    if (state.tip && state.tip.id === id) return;
+    state.tipQueue.push(id);
+  }
+
+  // Counts down the tip on show and brings in the next one.
+  function updateTips(dt) {
+    if (state.tip) {
+      state.tip.timeLeft -= dt;
+      if (state.tip.timeLeft <= 0) state.tip = null;
+    }
+    if (!state.tip && state.tipQueue.length > 0) {
+      const id = state.tipQueue.shift();
+      state.tip = { id: id, text: TIPS[id](), timeLeft: TIP_MS };
+      tipsSeen.add(id);
+      localStorage.setItem(TIP_STORAGE_KEY, JSON.stringify(Array.from(tipsSeen)));
+    }
+  }
+
+  // ============================================================
   // Main Loop
   // ============================================================
   let lastTime = 0;
@@ -2933,6 +3067,7 @@
       if (state.phase === 'playing') {
         updateCrumbs(dt);
         updateMonsters(dt);
+        updateTips(dt);
       }
       state.shake = Math.max(0, state.shake - dt / 400);
       state.combo.pop = Math.max(0, state.combo.pop - dt / 250);
@@ -3142,6 +3277,7 @@
       startGame,
       selectMode,
       gameOver,
+      updateTips,
       dayKey,
     };
   }
