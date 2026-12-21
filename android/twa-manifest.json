@@ -21,7 +21,7 @@
     "alias": "upload"
   },
   "appVersionName": "1.4.0",
-  "appVersionCode": 2,
+  "appVersionCode": 1,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://nixekgnaw.github.io/greedysnake/manifest.webmanifest",
