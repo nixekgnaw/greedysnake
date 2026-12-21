@@ -3192,7 +3192,12 @@
     // here so that they do not also start a game. The form is told whether the
     // player uses the Android app, an installed web app or a browser.
     if (feedbackLink) {
-      const fromAndroidApp = String(document.referrer || '').startsWith('android-app://');
+      // The Android app adds GreedySnakeApp to the user agent. The older web-based
+      // Android build showed up as an android-app:// referrer instead.
+      const inNativeApp = typeof navigator !== 'undefined' && /GreedySnakeApp\//.test(navigator.userAgent || '');
+      const fromAndroidApp = inNativeApp || String(document.referrer || '').startsWith('android-app://');
+      // In the app, the link opens in the same view so the app can hand it to the browser.
+      if (inNativeApp) feedbackLink.removeAttribute('target');
       const installed = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
       const platform = fromAndroidApp ? 'Android app' : installed ? 'Installed web app' : 'Web browser';
       if (feedbackLink.href) feedbackLink.href += '&platform=' + encodeURIComponent(platform);

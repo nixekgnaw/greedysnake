@@ -24,7 +24,7 @@ Greedy Snake
 
 **Short description**
 
-A calm snake game with monsters, power-ups, boards with portals and a daily challenge.
+A calm snake game with monsters, power-ups, portal boards and a daily challenge.
 
 **Full description**
 

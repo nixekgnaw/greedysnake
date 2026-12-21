@@ -1,0 +1,18 @@
+// Greedy Snake as a regular Android app: a WebView that loads the game files
+// packaged inside the app, so the game runs without a network connection.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'GreedySnake'
+include ':app'

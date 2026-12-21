@@ -2,8 +2,9 @@
 
 Every change to the game is listed here, newest first. Changes collect under
 "Unreleased" during the week and move under a version number at the weekly release.
-At each release, also set `appVersionName` and `appVersion` in `android/twa-manifest.json`
-to the new version number. A test fails if they differ.
+At each release, also set `versionName` in `android-app/app/build.gradle` to the new
+version number. A test fails if they differ. Raise `versionCode` by one only when a new
+bundle is uploaded to Google Play.
 
 ## Unreleased
 
@@ -19,6 +20,10 @@ A test on a phone-sized touch screen (360 by 800 and 412 by 915 pixels) found th
 - The daily line on the start screen is shorter ("Today's board: Ring · Streak: 3 days"), and the number of days never ends up alone on a second line.
 - First-time tips use slightly bigger text on small boards, stay hidden behind the pause screen, and a new tip explains Boost once the snake is long enough to use it.
 - Added six tests.
+
+### 2026-12-21
+
+- The Android app is now a regular Android app with the game files inside it, in place of the web-based build. It works offline from the first launch, opens "Send feedback" in the browser, and keeps the same package name and upload key. Version code 2.
 
 ## 1.4.0 (released 2026-12-21)
 
