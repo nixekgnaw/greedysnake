@@ -1,0 +1,41 @@
+name: Feedback or bug report
+description: Tell us about a bug, a problem on your device, or an idea for Greedy Snake.
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for playing Greedy Snake and for helping to make it better.
+        Please do not include personal information. This page is public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what is your idea?
+      description: For a bug, say what you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Game mode
+      options:
+        - Normal
+        - Endless
+        - Daily Challenge
+        - Not about one mode
+  - type: input
+    id: platform
+    attributes:
+      label: Where do you play?
+      description: Filled in by the game. For example Android app, installed web app or web browser.
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: For example Pixel 8 with Chrome, or iPhone 15 with Safari
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot (optional)
+      description: You can drag a screenshot into this box.

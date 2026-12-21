@@ -492,6 +492,8 @@
   const overlayTitle = document.getElementById('overlay-title');
   const overlayMessage = document.getElementById('overlay-message');
   const overlayScore = document.getElementById('overlay-score');
+  const overlayContent = document.getElementById('overlay-content');
+  const feedbackLink = document.getElementById('feedback-link');
   const scoreDisplay = document.getElementById('score-display');
   const highScoreDisplay = document.getElementById('high-score-display');
   const pauseButton = document.getElementById('pause-button');
@@ -2832,17 +2834,21 @@
     overlayScore.classList.remove('hidden');
     overlayScore.innerHTML =
       (newRecord ? '<span class="new-record">New best!</span><br>' : '') +
-      '<span class="score-line">Score: ' + state.score + '</span><br>' +
-      '<span class="score-line">' + (state.mode === 'daily' ? "Today's best: " : 'Best: ') +
-        state.highScore + '</span><br>' +
+      '<span class="score-line">Score: ' + state.score + ' · ' +
+        (state.mode === 'daily' ? "Today's best: " : 'Best: ') + state.highScore + '</span><br>' +
       (state.mode === 'daily'
         ? '<span class="stat-line">Daily streak: ' + streak + (streak === 1 ? ' day' : ' days') +
-          '</span><br><span class="stat-line">A new challenge starts at midnight</span><br>'
+          ' · A new challenge starts at midnight</span><br>'
         : '') +
-      '<span class="stat-line">Longest combo: x' + state.combo.best + '</span>' +
-      (state.rival ? '<br><span class="stat-line">Rivals trapped: ' + state.rivalsTrapped + '</span>' : '') +
-      (state.monstersOn ? '<br><span class="stat-line">Monsters eaten: ' + state.monstersEaten + '</span>' : '') +
-      (state.rocksCrushed > 0 ? '<br><span class="stat-line">Rocks crushed: ' + state.rocksCrushed + '</span>' : '');
+      // The run statistics share one line, which wraps on narrow screens, so that
+      // the game over screen fits inside the board on small phones.
+      '<span class="stat-line">' + [
+        'Longest combo: x' + state.combo.best,
+        state.rival ? 'Rivals trapped: ' + state.rivalsTrapped : null,
+        state.monstersOn ? 'Monsters eaten: ' + state.monstersEaten : null,
+        state.rocksCrushed > 0 ? 'Rocks crushed: ' + state.rocksCrushed : null,
+      ].filter(Boolean).join(' · ') + '</span>';
+    fitOverlay();
   }
 
   // Endless mode: the head bit segment `index`. That segment and every segment
@@ -3097,14 +3103,30 @@
   // Overlay Helpers
   // ============================================================
   // The mode buttons are shown only on the start and game over screens.
+  // Shrinks the overlay text and buttons when they are taller or wider than the
+  // board, which happens on small phones on the game over screen. A CSS scale
+  // keeps every line visible and leaves the layout itself unchanged.
+  function fitOverlay() {
+    const content = overlayContent;
+    if (!content || !overlay.clientHeight) return;
+    content.style.transform = '';
+    const room = overlay.clientHeight - 12;
+    const wide = overlay.clientWidth - 8;
+    const scale = Math.min(1, room / content.offsetHeight, wide / content.offsetWidth);
+    if (scale < 1) content.style.transform = 'scale(' + scale.toFixed(3) + ')';
+  }
+
   function showOverlay(title, message, showModes) {
     overlayTitle.textContent = title;
     overlayMessage.textContent = message;
     overlayScore.classList.add('hidden');
     modeSelect.classList.toggle('hidden', !showModes);
+    // The feedback link shows with the mode buttons, on the start and game over screens.
+    if (feedbackLink) feedbackLink.classList.toggle('hidden', !showModes);
     updateModeOptions(showModes);
     perkSelect.classList.add('hidden');
     overlay.classList.remove('faded');
+    fitOverlay();
   }
 
   function startMessage() {
@@ -3213,6 +3235,12 @@
   function init() {
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('resize', fitOverlay);
+    // Mode changes, perk cards and the daily line change the overlay height, so
+    // the overlay is fitted again whenever its content changes size.
+    if (typeof ResizeObserver !== 'undefined' && overlayContent) {
+      new ResizeObserver(() => fitOverlay()).observe(overlayContent);
+    }
 
     // The overlay covers the canvas on the start and game over screens, so it
     // receives the taps and clicks there. Listen on the overlay as well as the
@@ -3275,6 +3303,19 @@
       startBoost();
       boostButton.blur();
     });
+
+    // The feedback link opens the GitHub issue form in a new tab. Its taps stop
+    // here so that they do not also start a game. The form is told whether the
+    // player uses the Android app, an installed web app or a browser.
+    if (feedbackLink) {
+      const fromAndroidApp = String(document.referrer || '').startsWith('android-app://');
+      const installed = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+      const platform = fromAndroidApp ? 'Android app' : installed ? 'Installed web app' : 'Web browser';
+      if (feedbackLink.href) feedbackLink.href += '&platform=' + encodeURIComponent(platform);
+      const keep = (e) => e.stopPropagation();
+      feedbackLink.addEventListener('click', keep);
+      feedbackLink.addEventListener('touchend', keep);
+    }
 
     canvas.addEventListener('click', handleStartTap);
     overlay.addEventListener('click', handleStartTap);
