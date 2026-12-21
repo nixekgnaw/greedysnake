@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Greedy Snake</title>
-  <meta name="description" content="A calm, colorful snake game with monsters, power-ups, a rival snake and a Daily Challenge.">
+  <meta name="description" content="A calm, colorful snake game with monsters, power-ups and a Daily Challenge.">
   <meta name="theme-color" content="#F5F0EB">
   <!-- Web app manifest and icons: let players install the game and power the Android app. -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -18,18 +18,32 @@
 
     <div id="hud">
       <span id="score-display">Score: 0</span>
+      <span id="hud-buttons">
+      <!-- Sound on or off. The icon follows the data-state attribute. -->
+      <button id="mute-button" type="button" aria-label="Sound" aria-pressed="true">
+        <svg class="icon-sound" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3.5v11L5 10H2z"/><path d="M11 5.2a4 4 0 0 1 0 5.6M12.8 3.4a6.5 6.5 0 0 1 0 9.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <svg class="icon-muted" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3.5v11L5 10H2z"/><path d="M11 6l4 4M15 6l-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
       <button id="pause-button" class="hidden" type="button" aria-label="Pause">
         <!-- The pause and play icons are toggled with the data-state attribute. -->
         <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
         <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11a1 1 0 0 0 1.5.86l9-5.5a1 1 0 0 0 0-1.72l-9-5.5A1 1 0 0 0 4 2.5z"/></svg>
       </button>
+      </span>
       <span id="high-score-display">Best: 0</span>
     </div>
 
     <div id="overlay" class="overlay">
       <div id="overlay-content">
         <h1 id="overlay-title">Greedy Snake</h1>
+        <p id="overlay-score" class="hidden"></p>
         <p id="overlay-message">Press Space or Tap to Start</p>
+        <!-- The pause screen shows three buttons and no other text. -->
+        <div id="pause-actions" class="hidden" role="group" aria-label="Paused">
+          <button class="pause-action primary" type="button" data-action="resume">Resume</button>
+          <button class="pause-action" type="button" data-action="restart">Restart</button>
+          <button class="pause-action" type="button" data-action="menu">Menu</button>
+        </div>
         <div id="mode-select" role="group" aria-label="Game mode">
           <button class="mode-button" type="button" data-mode="normal" aria-pressed="true">
             <span class="mode-name">Normal</span>
@@ -51,10 +65,6 @@
           <button id="level-button" class="option-button" type="button">
             Board: <span class="level-name">Open</span>
           </button>
-          <!-- Turns the computer-controlled rival snake on or off. -->
-          <button id="rival-toggle" class="option-button" type="button" aria-pressed="true">
-            Rival: <span class="rival-state">On</span>
-          </button>
           <!-- Turns the monsters on or off. -->
           <button id="monster-toggle" class="option-button" type="button" aria-pressed="true">
             Monsters: <span class="monster-state">On</span>
@@ -62,7 +72,6 @@
         </div>
         <!-- Endless mode fills this list with three perk buttons every ten foods. -->
         <div id="perk-select" class="hidden" role="group" aria-label="Choose a perk"></div>
-        <p id="overlay-score" class="hidden"></p>
         <!-- Players and testers report bugs and ideas on the GitHub issues page. -->
         <a id="feedback-link" href="https://github.com/nixekgnaw/greedysnake/issues/new?template=feedback.yml"
            target="_blank" rel="noopener">Send feedback</a>
@@ -73,6 +82,14 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.2 1 3 9h4.2l-1 6L13 7H8.6z"/></svg>
       <span>BOOST</span>
     </button>
+    <!-- Arrow pad for phones in portrait. It fills the space under the board and
+         works together with swipes. CSS shows it only on touch screens. -->
+    <div id="dpad" role="group" aria-label="Direction">
+      <button class="dpad-button" type="button" data-dir="up" aria-label="Up"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3 14 11H2z"/></svg></button>
+      <button class="dpad-button" type="button" data-dir="left" aria-label="Left"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8 11 2v12z"/></svg></button>
+      <button class="dpad-button" type="button" data-dir="right" aria-label="Right"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8 5 14V2z"/></svg></button>
+      <button class="dpad-button" type="button" data-dir="down" aria-label="Down"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13 2 5h12z"/></svg></button>
+    </div>
   </div>
 
   <script src="game.js"></script>

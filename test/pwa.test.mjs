@@ -56,7 +56,7 @@ test('the store graphics have the sizes Google Play requires', () => {
   assert.deepEqual(pngSize('store/graphics/play-icon-512.png'), [512, 512]);
   for (const lang of ['en', 'zh-CN']) {
     assert.deepEqual(pngSize(`store/graphics/feature-graphic-${lang}.png`), [1024, 500]);
-    for (const n of ['1-modes', '2-rival', '3-monsters', '4-daily', '5-perks']) {
+    for (const n of ['1-modes', '2-phone', '3-monsters', '4-daily', '5-perks']) {
       assert.deepEqual(pngSize(`store/screenshots/${lang}/${n}.png`), [1080, 1920]);
     }
   }

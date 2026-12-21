@@ -37,5 +37,42 @@ test('the game over statistics share one line', () => {
   const html = game.el('overlay-score').innerHTML;
   const statLines = html.match(/class="stat-line"/g) || [];
   assert.equal(statLines.length, 1);
-  assert.match(html, /Longest combo: x\d+ · Rivals trapped: \d+ · Monsters eaten: \d+/);
+  assert.match(html, /Longest combo: x\d+ · Monsters eaten: \d+/);
+});
+
+test('the rival snake is gone, and its old setting is cleared', () => {
+  const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /rival/i);
+  const game = loadGame({ storage: { snakeRival: 'on' } });
+  assert.equal(game.store.has('snakeRival'), false);
+  game.api.startGame();
+  assert.equal(game.api.getState().rival, undefined);
+});
+
+test('the page has the phone controls: arrow pad, sound button and pause buttons', () => {
+  const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const dir of ['up', 'down', 'left', 'right']) assert.match(html, new RegExp(`class="dpad-button"[^>]*data-dir="${dir}"`));
+  for (const action of ['resume', 'restart', 'menu']) assert.match(html, new RegExp(`data-action="${action}"`));
+  assert.match(html, /id="mute-button"/);
+});
+
+test('the pause screen shows only its buttons, and the game over screen hides them', () => {
+  const game = loadGame();
+  const actions = game.el('pause-actions');
+  game.api.startGame();
+  game.key('Escape');
+  assert.equal(game.api.getState().phase, 'paused');
+  assert.equal(actions.classList.contains('hidden'), false);
+  assert.equal(game.el('overlay-title').textContent, 'Paused');
+  game.key('Escape');
+  game.api.gameOver();
+  assert.equal(actions.classList.contains('hidden'), true);
+  assert.equal(game.el('overlay-message').textContent, 'Play again');
+});
+
+test('the M key mutes and the choice is saved', () => {
+  const game = loadGame();
+  game.key('m');
+  assert.equal(game.api.getState().muted, true);
+  assert.equal(game.store.get('snakeMuted'), 'true');
 });

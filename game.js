@@ -100,7 +100,6 @@
       rockLight: '#C7BBBC',
       combo: '#E39A7B',
       shield: '#7FB7A4',
-      rival: { head: '#6F9C9E', body: '#A7C7C5', eye: '#3F5A5C' },
       crumb: '#E0B66C',
       berry: '#C97BB0',
       ice: 'rgba(168, 216, 234, 0.55)',
@@ -115,15 +114,7 @@
     // localStorage keys for the best score of each mode. The normal mode keeps
     // the original key so that existing high scores are preserved.
     HIGH_SCORE_KEYS: { normal: 'snakeHighScore', endless: 'snakeHighScoreEndless' },
-    // Rival snake: a computer-controlled snake that competes for the food.
-    // It moves once every RIVAL_TICK_MS, a little faster as the game goes on.
-    RIVAL_TICK_MS: 175,
-    RIVAL_MIN_TICK_MS: 125,
-    RIVAL_MAX_LENGTH: 12,
-    // The chance that the rival makes a random safe move instead of the best one.
-    RIVAL_MISTAKE_CHANCE: 0.12,
-    RIVAL_RESPAWN_MS: 5000,
-    // Crumbs: a crashed rival breaks into crumbs worth 1 point each.
+    // Berries from the berry power-up. Each is worth 1 point and fades after a while.
     CRUMB_MAX: 6,
     CRUMB_LIFE_MS: 7000,
     // Boost: trading one segment gives BOOST_TICKS moves at twice the speed.
@@ -159,8 +150,7 @@
   // ============================================================
   // Each hand-made level is a 20 by 20 map. "#" is a wall. A matching upper and
   // lower case letter, such as "A" and "a", form a portal pair. The player
-  // starts on row 10 moving right, and the rival starts on row 3, so those
-  // cells stay free in every map.
+  // starts on row 10 moving right, so that row stays free in every map.
   const LEVELS = [
     { id: 'open', name: 'Open', map: null },
     {
@@ -283,8 +273,8 @@
   const MODES = ['normal', 'endless', 'daily'];
   let selectedMode = MODES.includes(localStorage.getItem('snakeMode'))
     ? localStorage.getItem('snakeMode') : 'normal';
-  // Whether the rival snake joins the game. It is on unless the player turned it off.
-  let rivalEnabled = localStorage.getItem('snakeRival') !== 'off';
+  // The rival snake was removed in 1.3.0. Forget its old on or off setting.
+  localStorage.removeItem('snakeRival');
   // Whether monsters appear. They are on unless the player turned them off.
   let monstersEnabled = localStorage.getItem('snakeMonsters') !== 'off';
 
@@ -327,7 +317,7 @@
     };
   }
 
-  // The random source for gameplay: food, power-ups, rocks, monsters, the rival
+  // The random source for gameplay: food, power-ups, rocks, monsters
   // and perks. Effects such as particles keep using Math.random, so that they
   // do not change the gameplay sequence. A Daily Challenge game replaces it
   // with a generator seeded by the day.
@@ -394,8 +384,8 @@
       mode: selectedMode,
       // The day of a Daily Challenge game. It stays fixed if the game runs past midnight.
       dailyKey: daily ? today : null,
-      // The Daily Challenge always has the rival and the monsters, so that every
-      // player faces the same game.
+      // The Daily Challenge always has the monsters, so that every player faces
+      // the same game.
       monstersOn: daily || monstersEnabled,
       score: 0,
       highScore: loadHighScore(selectedMode),
@@ -423,11 +413,7 @@
       rocks: [],
       // The walls and portals of the selected level.
       level: parseLevel(LEVELS[daily ? dailyLevelIndex(today) : selectedLevel]),
-      // The rival snake, or null when the rival is turned off.
-      rival: (daily || rivalEnabled) ? createRival() : null,
-      rivalsTrapped: 0,
-      // Crumbs from a trapped rival and berries from the berry power-up. Each
-      // crumb has a kind: "crumb" or "berry".
+      // Berries from the berry power-up. Each one has the kind "berry".
       crumbs: [],
       monsters: [],
       monsterAccumulator: 0,
@@ -465,22 +451,6 @@
     };
   }
 
-  // The rival starts in the upper part of the board, away from the player.
-  function createRival() {
-    return {
-      alive: true,
-      segments: [{ x: 4, y: 3 }, { x: 3, y: 3 }, { x: 2, y: 3 }],
-      direction: { x: 1, y: 0 },
-      prevSegments: [],
-      interpolation: 0,
-      accumulator: 0,
-      growPending: 0,
-      respawnTimer: 0,
-      // The time when the rival appeared. It fades in over half a second.
-      born: 0,
-    };
-  }
-
   let state = createInitialState();
 
   // ============================================================
@@ -494,13 +464,15 @@
   const overlayScore = document.getElementById('overlay-score');
   const overlayContent = document.getElementById('overlay-content');
   const feedbackLink = document.getElementById('feedback-link');
+  const pauseActions = document.getElementById('pause-actions');
+  const muteButton = document.getElementById('mute-button');
+  const dpad = document.getElementById('dpad');
   const scoreDisplay = document.getElementById('score-display');
   const highScoreDisplay = document.getElementById('high-score-display');
   const pauseButton = document.getElementById('pause-button');
   const modeSelect = document.getElementById('mode-select');
   const modeButtons = Array.from(document.querySelectorAll('.mode-button'));
   const perkSelect = document.getElementById('perk-select');
-  const rivalToggle = document.getElementById('rival-toggle');
   const monsterToggle = document.getElementById('monster-toggle');
   const boostButton = document.getElementById('boost-button');
   const levelButton = document.getElementById('level-button');
@@ -535,6 +507,43 @@
       document.addEventListener('keydown', (e) => this.handleKey(e));
       canvas.addEventListener('touchstart', (e) => this.handleTouchStart(e), { passive: false });
       canvas.addEventListener('touchend', (e) => this.handleTouchEnd(e), { passive: false });
+      // During a game, a swipe anywhere on the page also steers, so that the
+      // empty space around the board on a tall phone is useful too. Touches on
+      // the board, buttons, links and the overlay keep their own handlers.
+      const outsideControls = (e) => {
+        const t = e.target;
+        return t !== canvas && !(t && t.closest && t.closest('button, a, #overlay'));
+      };
+      document.addEventListener('touchstart', (e) => {
+        if (state.phase !== 'playing' || !outsideControls(e)) return;
+        this.touchStartX = e.touches[0].clientX;
+        this.touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        if (!outsideControls(e)) return;
+        this.handleTouchEnd(e);
+      }, { passive: false });
+      // The arrow pad turns the snake as soon as a button is touched.
+      const dirs = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+      for (const btn of document.querySelectorAll('.dpad-button')) {
+        const press = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          SoundFX.resume();
+          btn.classList.add('pressed');
+          if (state.phase === 'playing') this.queueDirection(dirs[btn.dataset.dir]);
+        };
+        const release = (e) => {
+          e.preventDefault();
+          btn.classList.remove('pressed');
+        };
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('touchcancel', release);
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+      }
     },
 
     handleTouchStart(e) {
@@ -615,12 +624,6 @@
         }
       }
 
-      // R turns the rival on or off on the start and game over screens.
-      if ((key === 'r' || key === 'R') && canChangeOptions) {
-        setRivalEnabled(!rivalEnabled);
-        return;
-      }
-
       // K turns the monsters on or off on the start and game over screens.
       if ((key === 'k' || key === 'K') && canChangeOptions) {
         setMonstersEnabled(!monstersEnabled);
@@ -648,8 +651,7 @@
       }
 
       if (key === 'm' || key === 'M') {
-        state.muted = !state.muted;
-        localStorage.setItem('snakeMuted', String(state.muted));
+        toggleMute();
         return;
       }
 
@@ -709,8 +711,6 @@
         case 'perk': this._perk(t); break;
         case 'shield': this._shield(t); break;
         case 'boost': this._boost(t); break;
-        case 'rivalEat': this._rivalEat(t); break;
-        case 'trap': this._trap(t); break;
         case 'gulp': this._gulp(t); break;
         case 'crunch': this._crunch(t); break;
         case 'blast': this._blast(t); break;
@@ -804,19 +804,6 @@
     // Boost: a quick upward sweep.
     _boost(t) {
       this._osc('sawtooth', 220, 660, 0.05, 0.18, t);
-    },
-
-    // The rival ate the food: a low two-note grumble.
-    _rivalEat(t) {
-      this._osc('triangle', 330, 300, 0.07, 0.08, t);
-      this._osc('triangle', 260, 220, 0.07, 0.1, t + 0.07);
-    },
-
-    // The rival crashed: a falling chime.
-    _trap(t) {
-      [988, 784, 659, 523].forEach((f, i) => {
-        this._osc('sine', f, f, 0.08, 0.14, t + i * 0.05);
-      });
     },
 
     // A monster is eaten: a quick low-to-high gulp.
@@ -1046,45 +1033,6 @@
         ctx.stroke();
         ctx.restore();
       }
-    },
-
-    // The rival is drawn like the player in its own colors, with two eyes on
-    // its head so that the two snakes are easy to tell apart.
-    drawRival() {
-      const rival = state.rival;
-      if (!rival || !rival.alive) return;
-      const t = state.phase === 'playing' ? rival.interpolation : 1;
-      const len = rival.segments.length;
-      const fade = Math.min(1, (state.time - rival.born) / 0.5);
-      const c = Config.COLORS.rival;
-      for (let i = len - 1; i >= 0; i--) {
-        const pos = this.getInterpolatedPos(rival.segments[i], rival.prevSegments[i], t);
-        ctx.globalAlpha = fade * (1 - (i / Math.max(len - 1, 1)) * 0.25);
-        ctx.fillStyle = i === 0 ? c.head : c.body;
-        this.roundRect(pos.x + 1, pos.y + 1, cellSize - 2, cellSize - 2, cellSize * 0.3);
-        ctx.fill();
-      }
-      // A frozen rival gets a layer of ice on every segment.
-      if (isEffect('freeze')) {
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = Config.COLORS.ice;
-        for (const seg of rival.segments) {
-          this.roundRect(seg.x * cellSize + 1, seg.y * cellSize + 1, cellSize - 2, cellSize - 2, cellSize * 0.3);
-          ctx.fill();
-        }
-      }
-      // Eyes look in the direction of movement.
-      const head = this.getInterpolatedPos(rival.segments[0], rival.prevSegments[0], t);
-      const d = rival.direction;
-      const cx = head.x + cellSize / 2 + d.x * cellSize * 0.12;
-      const cy = head.y + cellSize / 2 + d.y * cellSize * 0.12;
-      const side = cellSize * 0.2;
-      ctx.fillStyle = c.eye;
-      ctx.beginPath();
-      ctx.arc(cx - d.y * side, cy + d.x * side, cellSize * 0.08, 0, Math.PI * 2);
-      ctx.arc(cx + d.y * side, cy - d.x * side, cellSize * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
     },
 
     drawCrumbs() {
@@ -1859,13 +1807,8 @@
       ctx.fillText('ENDLESS', 8, canvasLogicalSize - 8);
     },
 
-    drawMuteIndicator() {
-      if (!state.muted) return;
-      ctx.fillStyle = Config.COLORS.text;
-      ctx.font = '11px "Segoe UI", sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText('MUTE', canvasLogicalSize - 8, canvasLogicalSize - 8);
-    },
+    // The HUD sound button shows the mute state, so the board draws nothing.
+    drawMuteIndicator() {},
 
     drawHUD() {
       scoreDisplay.textContent = 'Score: ' + state.score;
@@ -1891,7 +1834,6 @@
       this.drawPowerUp();
       this.drawCrumbs();
       this.drawMonsters();
-      this.drawRival();
       this.drawSnake();
       this.drawParticles();
       this.drawBorder();
@@ -1920,9 +1862,6 @@
     for (const rock of state.rocks) occupied.add(cellKey(rock));
     for (const key of state.level.walls) occupied.add(key);
     for (const key of state.level.portalAt.keys()) occupied.add(key);
-    if (state.rival && state.rival.alive) {
-      for (const seg of state.rival.segments) occupied.add(cellKey(seg));
-    }
     for (const crumb of state.crumbs) occupied.add(cellKey(crumb));
     for (const m of state.monsters) occupied.add(cellKey(m));
     return occupied;
@@ -2072,212 +2011,6 @@
     return partner ? wrapStep(partner, dir) : next;
   }
 
-  // ============================================================
-  // Rival snake
-  // ============================================================
-  // Cells the rival must not enter on its next move. Its own last segment moves
-  // away on that move unless it is about to grow, so that cell is left out.
-  function rivalBlockedCells() {
-    const rival = state.rival;
-    const blocked = new Set(state.snake.segments.map(cellKey));
-    for (const rock of state.rocks) blocked.add(cellKey(rock));
-    for (const key of state.level.walls) blocked.add(key);
-    for (const m of state.monsters) blocked.add(cellKey(m));
-    const ownLength = rival.growPending > 0 ? rival.segments.length : rival.segments.length - 1;
-    for (let i = 0; i < ownLength; i++) blocked.add(cellKey(rival.segments[i]));
-    return blocked;
-  }
-
-  // Counts the free cells reachable from a cell, up to a limit. The rival uses
-  // it to avoid moves that lead into a dead end.
-  function reachableArea(start, blocked, limit) {
-    const seen = new Set([cellKey(start)]);
-    const queue = [start];
-    while (queue.length > 0 && seen.size < limit) {
-      const cell = queue.shift();
-      for (const dir of DIRECTIONS) {
-        const next = stepCell(cell, dir);
-        const key = cellKey(next);
-        if (seen.has(key) || blocked.has(key)) continue;
-        seen.add(key);
-        queue.push(next);
-      }
-    }
-    return seen.size;
-  }
-
-  // Finds the first move of the shortest path from the head to the food, with a
-  // breadth-first search. Returns null when the food cannot be reached.
-  function firstStepToFood(head, blocked) {
-    const target = state.food.position;
-    if (!target) return null;
-    const targetKey = cellKey(target);
-    const seen = new Set([cellKey(head)]);
-    const queue = [];
-    for (const dir of DIRECTIONS) {
-      const next = stepCell(head, dir);
-      const key = cellKey(next);
-      if (blocked.has(key) || seen.has(key)) continue;
-      if (key === targetKey) return dir;
-      seen.add(key);
-      queue.push({ cell: next, first: dir });
-    }
-    while (queue.length > 0) {
-      const { cell, first } = queue.shift();
-      for (const dir of DIRECTIONS) {
-        const next = stepCell(cell, dir);
-        const key = cellKey(next);
-        if (blocked.has(key) || seen.has(key)) continue;
-        if (key === targetKey) return first;
-        seen.add(key);
-        queue.push({ cell: next, first: first });
-      }
-    }
-    return null;
-  }
-
-  function chooseRivalDirection() {
-    const rival = state.rival;
-    const head = rival.segments[0];
-    const blocked = rivalBlockedCells();
-    const reverse = { x: -rival.direction.x, y: -rival.direction.y };
-    const safe = DIRECTIONS.filter(d => !(d.x === reverse.x && d.y === reverse.y) &&
-      !blocked.has(cellKey(stepCell(head, d))));
-    if (safe.length === 0) return rival.direction;
-
-    // The rival sometimes makes a random safe move, so it can be outplayed.
-    if (rng() < Config.RIVAL_MISTAKE_CHANCE) {
-      return safe[Math.floor(rng() * safe.length)];
-    }
-
-    // Follow the shortest path to the food when it does not lead into a space
-    // that is too small for the rival's body.
-    const need = rival.segments.length + 2;
-    const toFood = firstStepToFood(head, blocked);
-    if (toFood && reachableArea(stepCell(head, toFood), blocked, need) >= need) return toFood;
-
-    // Otherwise move toward the largest open area.
-    let best = safe[0];
-    let bestArea = -1;
-    for (const d of safe) {
-      const area = reachableArea(stepCell(head, d), blocked, 80);
-      if (area > bestArea) {
-        bestArea = area;
-        best = d;
-      }
-    }
-    return best;
-  }
-
-  function rivalInterval() {
-    return Math.max(Config.RIVAL_MIN_TICK_MS, Config.RIVAL_TICK_MS - state.foodsEaten);
-  }
-
-  function rivalTick() {
-    const rival = state.rival;
-    rival.prevSegments = rival.segments.map(s => ({ x: s.x, y: s.y }));
-    rival.direction = chooseRivalDirection();
-    const newHead = stepCell(rival.segments[0], rival.direction);
-
-    // The rival crashes into the player, a rock or itself.
-    if (rivalBlockedCells().has(cellKey(newHead))) {
-      const hitPlayer = state.snake.segments.some(s => s.x === newHead.x && s.y === newHead.y);
-      knockOutRival(hitPlayer);
-      return;
-    }
-
-    rival.segments.unshift(newHead);
-    const food = state.food.position;
-    if (food && newHead.x === food.x && newHead.y === food.y) {
-      // The rival takes the food. The player's combo ends, and a new food appears.
-      if (rival.segments.length < Config.RIVAL_MAX_LENGTH) rival.growPending++;
-      spawnParticles(food.x * cellSize + cellSize / 2, food.y * cellSize + cellSize / 2,
-        Config.COLORS.rival.body, 8, 1);
-      spawnFloatText(food, 'Rival +1', Config.COLORS.rival.head);
-      resetCombo();
-      SoundFX.play('rivalEat');
-      spawnFood();
-    }
-    if (rival.growPending > 0) {
-      rival.growPending--;
-    } else {
-      rival.segments.pop();
-    }
-    rival.interpolation = 0;
-  }
-
-  // The rival breaks apart. When it ran into the player, the player trapped it,
-  // and its body turns into crumbs that the player can collect.
-  function knockOutRival(trapped) {
-    const rival = state.rival;
-    if (!rival.alive) return;
-    rival.alive = false;
-    rival.respawnTimer = Config.RIVAL_RESPAWN_MS;
-    for (const seg of rival.segments) {
-      spawnParticles(seg.x * cellSize + cellSize / 2, seg.y * cellSize + cellSize / 2,
-        Config.COLORS.rival.body, 3, 1.3);
-    }
-    if (trapped) {
-      state.rivalsTrapped++;
-      spawnFloatText(rival.segments[0], 'Trapped!', Config.COLORS.rival.head);
-      SoundFX.play('trap');
-      // Every other segment leaves a crumb on a free cell.
-      const occupied = new Set(state.snake.segments.map(cellKey));
-      for (const rock of state.rocks) occupied.add(cellKey(rock));
-      if (state.food.position) occupied.add(cellKey(state.food.position));
-      for (let i = 0; i < rival.segments.length && state.crumbs.length < Config.CRUMB_MAX; i += 2) {
-        const seg = rival.segments[i];
-        if (occupied.has(cellKey(seg))) continue;
-        occupied.add(cellKey(seg));
-        state.crumbs.push({ x: seg.x, y: seg.y, life: Config.CRUMB_LIFE_MS });
-      }
-    } else {
-      SoundFX.play('rock');
-    }
-  }
-
-  // The rival comes back on a free cell far from the player's head, with room
-  // in front of it, and grows to its starting length over its first moves.
-  function respawnRival() {
-    const rival = state.rival;
-    const head = state.snake.segments[0];
-    const pos = randomFreeCell((c) => {
-      if (wrapDistance(c, head) < 7) return false;
-      const ahead = stepCell(c, { x: 1, y: 0 });
-      return !occupiedCells().has(cellKey(ahead));
-    });
-    if (!pos) {
-      rival.respawnTimer = 1000;
-      return;
-    }
-    rival.alive = true;
-    rival.segments = [pos];
-    rival.prevSegments = [];
-    rival.direction = { x: 1, y: 0 };
-    rival.growPending = Config.INITIAL_LENGTH - 1;
-    rival.accumulator = 0;
-    rival.born = state.time;
-  }
-
-  function updateRival(dt) {
-    const rival = state.rival;
-    if (!rival) return;
-    if (!rival.alive) {
-      rival.respawnTimer -= dt;
-      if (rival.respawnTimer <= 0) respawnRival();
-      return;
-    }
-    // A frozen rival does not move.
-    if (isEffect('freeze')) return;
-    rival.accumulator += dt;
-    const interval = rivalInterval();
-    while (rival.accumulator >= interval && rival.alive) {
-      rival.accumulator -= interval;
-      rivalTick();
-    }
-    rival.interpolation = Math.min(1, rival.accumulator / interval);
-  }
-
   function updateCrumbs(dt) {
     for (let i = state.crumbs.length - 1; i >= 0; i--) {
       state.crumbs[i].life -= dt;
@@ -2293,15 +2026,6 @@
     if (state.phase === 'start' || state.phase === 'gameover') {
       state.level = parseLevel(LEVELS[index]);
     }
-  }
-
-  function setRivalEnabled(enabled) {
-    rivalEnabled = enabled;
-    localStorage.setItem('snakeRival', enabled ? 'on' : 'off');
-    rivalToggle.setAttribute('aria-pressed', String(enabled));
-    rivalToggle.querySelector('.rival-state').textContent = enabled ? 'On' : 'Off';
-    // The start screen shows the rival behind the overlay, so update it at once.
-    if (state.phase === 'start' && selectedMode !== 'daily') state.rival = enabled ? createRival() : null;
   }
 
   // ============================================================
@@ -2466,9 +2190,6 @@
     for (const rock of state.rocks) blocked.add(cellKey(rock));
     for (const key of state.level.walls) blocked.add(key);
     for (const key of state.level.portalAt.keys()) blocked.add(key);
-    if (state.rival && state.rival.alive) {
-      for (const seg of state.rival.segments) blocked.add(cellKey(seg));
-    }
     for (const m of state.monsters) if (m !== self) blocked.add(cellKey(m));
     for (const crumb of state.crumbs) blocked.add(cellKey(crumb));
     if (state.powerUp.position) blocked.add(cellKey(state.powerUp.position));
@@ -2639,6 +2360,8 @@
 
   function updateBoostButton() {
     const inGame = state.phase === 'playing' || state.phase === 'paused';
+    // The arrow pad is dimmed when there is no game to steer.
+    if (dpad) dpad.classList.toggle('idle', state.phase !== 'playing');
     boostButton.classList.toggle('hidden', !inGame);
     boostButton.disabled = !canBoost();
     boostButton.classList.toggle('active', state.boostTicks > 0);
@@ -2760,9 +2483,13 @@
     // first food is placed.
     rng = selectedMode === 'daily' ? seededRandom(hashString('daily:' + dayKey())) : Math.random;
     state = createInitialState();
-    if (state.rival) state.rival.born = state.time;
     spawnFood();
     state.phase = 'playing';
+    // One history entry per game, so that the back button pauses instead of
+    // leaving the app. A restart reuses the entry that is already there.
+    if (window.history && history.pushState && !(history.state && history.state.greedySnake)) {
+      history.pushState({ greedySnake: 'game' }, '');
+    }
     hideOverlay();
     updatePauseButton();
     SoundFX.play('start');
@@ -2774,8 +2501,9 @@
   function pauseGame() {
     if (state.phase !== 'playing') return;
     state.phase = 'paused';
-    const message = isTouchDevice ? 'Tap to Resume' : 'Press Esc or P to Resume';
-    showOverlay('Paused', message);
+    // The pause screen has a title and three buttons. On a computer the message
+    // line reminds the player of the key; on a phone it stays empty.
+    showOverlay('Paused', isTouchDevice ? '' : 'Esc or P resumes', false, 'paused');
     updatePauseButton();
   }
 
@@ -2784,6 +2512,27 @@
     state.phase = 'playing';
     hideOverlay();
     updatePauseButton();
+  }
+
+  // Leaves the current game and returns to the start screen. The run is not
+  // scored, the same as quitting.
+  function goToMenu() {
+    state = createInitialState();
+    selectMode(selectedMode);
+    showOverlay('Greedy Snake', startMessage(), true, 'start');
+    updatePauseButton();
+  }
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    localStorage.setItem('snakeMuted', String(state.muted));
+    updateMuteButton();
+  }
+
+  function updateMuteButton() {
+    if (!muteButton) return;
+    muteButton.dataset.state = state.muted ? 'muted' : 'sound';
+    muteButton.setAttribute('aria-pressed', String(!state.muted));
   }
 
   function togglePause() {
@@ -2830,7 +2579,7 @@
     const streak = state.mode === 'daily' ? recordDailyPlayed(state.dailyKey) : 0;
 
     SoundFX.play('death');
-    showOverlay(state.mode === 'daily' ? 'Daily Challenge Over' : 'Game Over', startMessage(), true);
+    showOverlay(state.mode === 'daily' ? 'Daily Challenge Over' : 'Game Over', 'Play again', true, 'gameover');
     overlayScore.classList.remove('hidden');
     overlayScore.innerHTML =
       (newRecord ? '<span class="new-record">New best!</span><br>' : '') +
@@ -2844,7 +2593,6 @@
       // the game over screen fits inside the board on small phones.
       '<span class="stat-line">' + [
         'Longest combo: x' + state.combo.best,
-        state.rival ? 'Rivals trapped: ' + state.rivalsTrapped : null,
         state.monstersOn ? 'Monsters eaten: ' + state.monstersEaten : null,
         state.rocksCrushed > 0 ? 'Rocks crushed: ' + state.rocksCrushed : null,
       ].filter(Boolean).join(' · ') + '</span>';
@@ -2968,23 +2716,6 @@
         return;
       } else {
         crashIntoRock(rockIndex);
-      }
-    }
-
-    // Rival collision. A ghost passes through the rival, and a shield absorbs
-    // the hit. Otherwise Normal mode ends, and in Endless mode the player loses
-    // the back half while the rival is knocked out.
-    const rival = state.rival;
-    if (!ghost && rival && rival.alive &&
-        rival.segments.some(s => s.x === newHead.x && s.y === newHead.y)) {
-      if (useShield()) {
-        knockOutRival(true);
-      } else if (state.mode !== 'endless') {
-        gameOver();
-        return;
-      } else {
-        knockOutRival(false);
-        cutSnake(Math.max(Config.INITIAL_LENGTH, Math.floor(snake.segments.length / 2)), 'rock');
       }
     }
 
@@ -3116,9 +2847,13 @@
     if (scale < 1) content.style.transform = 'scale(' + scale.toFixed(3) + ')';
   }
 
-  function showOverlay(title, message, showModes) {
+  // `screen` names the screen ("start", "paused", "gameover" or "perk"). The
+  // style sheet uses it to leave out text that a screen does not need.
+  function showOverlay(title, message, showModes, screen) {
+    overlay.dataset.screen = screen || (showModes ? 'start' : 'perk');
     overlayTitle.textContent = title;
     overlayMessage.textContent = message;
+    pauseActions.classList.toggle('hidden', screen !== 'paused');
     overlayScore.classList.add('hidden');
     modeSelect.classList.toggle('hidden', !showModes);
     // The feedback link shows with the mode buttons, on the start and game over screens.
@@ -3145,7 +2880,6 @@
     if (state.phase === 'start') {
       state.highScore = loadHighScore(mode);
       highScoreDisplay.textContent = 'Best: ' + state.highScore;
-      state.rival = (mode === 'daily' || rivalEnabled) ? createRival() : null;
     }
     // The board behind the overlay shows the board of the selected mode.
     if (state.phase === 'start' || state.phase === 'gameover') {
@@ -3164,7 +2898,7 @@
       const today = dayKey();
       const streak = loadDailyStreak(today);
       dailyInfo.textContent = "Today's board: " + LEVELS[dailyLevelIndex(today)].name +
-        '. Rival and monsters on.' +
+        '. Monsters on.' +
         (streak > 0 ? ' Streak: ' + streak + (streak === 1 ? ' day' : ' days') : '');
     }
   }
@@ -3197,7 +2931,6 @@
       }
       state.snake.interpolation = Math.min(1, state.tickAccumulator / interval());
       if (state.phase === 'playing') {
-        updateRival(dt);
         updateCrumbs(dt);
         updateMonsters(dt);
       }
@@ -3263,17 +2996,6 @@
       btn.addEventListener('touchend', choose);
     }
 
-    // The rival toggle must not start the game, so its events stop here.
-    const toggleRival = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setRivalEnabled(!rivalEnabled);
-      rivalToggle.blur();
-    };
-    rivalToggle.addEventListener('click', toggleRival);
-    rivalToggle.addEventListener('touchend', toggleRival, { passive: false });
-    setRivalEnabled(rivalEnabled);
-
     const toggleMonsters = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -3324,6 +3046,57 @@
       e.preventDefault();
       handleStartTap();
     }, { passive: false });
+
+    // Pause screen buttons. Their taps stop here, so the overlay's own
+    // "tap to resume" handler does not also run.
+    for (const btn of pauseActions.querySelectorAll ? pauseActions.querySelectorAll('.pause-action') : []) {
+      const act = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        SoundFX.resume();
+        const action = btn.dataset.action;
+        if (action === 'resume') resumeGame();
+        else if (action === 'restart') startGame();
+        else {
+          goToMenu();
+          // Drop the game's history entry, so the next back leaves as usual.
+          if (window.history && history.state && history.state.greedySnake) history.back();
+        }
+        btn.blur();
+      };
+      btn.addEventListener('click', act);
+      btn.addEventListener('touchend', act, { passive: false });
+    }
+
+    if (muteButton) {
+      const mute = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleMute();
+        muteButton.blur();
+      };
+      muteButton.addEventListener('click', mute);
+      muteButton.addEventListener('touchend', mute, { passive: false });
+      updateMuteButton();
+    }
+
+    // The Android back button (and the browser back button) must not leave the
+    // app in the middle of a game. A game adds one history entry. Back during a
+    // game pauses it and adds the entry again; back on the pause screen returns
+    // to the menu. Back on the menu leaves as usual.
+    if (window.history && history.pushState) {
+      window.addEventListener('popstate', () => {
+        if (state.phase === 'playing') {
+          pauseGame();
+          history.pushState({ greedySnake: 'game' }, '');
+        } else if (state.phase === 'perk') {
+          // A perk must be picked first, so back does nothing here.
+          history.pushState({ greedySnake: 'game' }, '');
+        } else if (state.phase === 'paused' || state.phase === 'gameover') {
+          goToMenu();
+        }
+      });
+    }
 
     pauseButton.addEventListener('click', () => {
       togglePause();
