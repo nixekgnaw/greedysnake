@@ -10,6 +10,7 @@ bundle is uploaded to Google Play.
 
 ### 2026-12-21
 
+- Google Play uploads are now automatic. When a release changes the version number, GitHub builds and signs the Android app, uploads it to the closed test and sends it to Google review.
 - The Android app is now a regular Android app with the game files inside it, in place of the web-based build. It works offline from the first launch, opens "Send feedback" in the browser, and keeps the same package name and upload key. Version code 2.
 
 ## 1.4.0 (released 2026-12-21)

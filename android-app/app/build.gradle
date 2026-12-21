@@ -1,5 +1,9 @@
+import com.github.triplet.gradle.androidpublisher.ReleaseStatus
+import com.github.triplet.gradle.androidpublisher.ResolutionStrategy
+
 plugins {
     id 'com.android.application'
+    id 'com.github.triplet.play'
 }
 
 // The release is signed with the upload key, which stays on the build computer.
@@ -74,6 +78,20 @@ android {
 }
 
 tasks.named('preBuild') { dependsOn 'copyGameAssets' }
+
+// Uploads to Google Play from GitHub Actions (.github/workflows/play-release.yml).
+// The service account key comes from the ANDROID_PUBLISHER_CREDENTIALS environment
+// variable, so it is never stored in the repository.
+play {
+    // "alpha" is the API name of the closed testing track. Change it to "production"
+    // once Google grants production access.
+    track = 'alpha'
+    defaultToAppBundles = true
+    releaseStatus = ReleaseStatus.COMPLETED
+    // Google Play needs a higher versionCode for every upload. AUTO reads the highest
+    // code already on Google Play and uses the next one, so nobody edits it by hand.
+    resolutionStrategy = ResolutionStrategy.AUTO
+}
 
 dependencies {
     implementation 'androidx.activity:activity:1.10.1'

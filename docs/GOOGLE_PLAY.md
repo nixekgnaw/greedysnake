@@ -124,4 +124,8 @@ then create a production release and send it for review. Google's review usually
 ## Later updates
 
 - Each release sets `versionName` in `android-app/app/build.gradle` to the new game version from `CHANGELOG.md`. A test checks that they match.
-- Web changes reach Android players only when a new bundle is built and uploaded. Raise `versionCode` by one for each upload.
+- Web changes reach Android players only when a new bundle is built and uploaded.
+- Uploads are automatic. When a push to `main` changes `versionName`, the workflow `.github/workflows/play-release.yml` runs the tests, builds and signs the bundle, writes the release notes from `CHANGELOG.md`, uploads it to the closed testing track and sends it to Google review. Gradle Play Publisher picks the next `versionCode` from Google Play, so nobody edits it by hand.
+- To check the whole chain without sending anything, start the workflow by hand in the Actions tab with mode `check`. It uploads the bundle into a draft that is thrown away.
+- The upload key and the Google Cloud service account key are stored as secrets in the `google-play` environment of the repository, which only the `main` branch can use. The service account can only release Greedy Snake to testing tracks. To stop automatic uploads, remove the service account in Play Console under Users and permissions.
+- After Google grants production access, change `track` in the `play` block of `android-app/app/build.gradle` from `alpha` to `production`, and give the service account permission to release to production.
