@@ -50,14 +50,17 @@ test('statistics that are zero are left out of the game over screen', () => {
   const html = game.el('overlay-score').innerHTML;
   assert.doesNotMatch(html, /Longest combo|Monsters eaten|Rocks crushed|stat-line/);
   assert.doesNotMatch(html, /<br>$/);
-  assert.match(html, /Score: 0 · Best: 0/);
+  assert.match(html, /Score: 0<\/span>/);
+  // The best score is on the score line above the board, so it is not repeated.
+  assert.doesNotMatch(html, /Best/);
 });
 
 test('after a Daily Challenge the streak shows once, not twice', () => {
   const game = loadGame({ storage: { snakeMode: 'daily' } });
   game.api.startGame();
   game.api.gameOver();
-  assert.match(game.el('overlay-score').innerHTML, /Daily streak: 1 day · Next challenge at midnight/);
+  assert.match(game.el('overlay-score').innerHTML, /Daily streak: 1\u00A0day<\/span>/);
+  assert.equal(game.el('overlay-title').textContent, 'Game Over');
   assert.ok(game.el('daily-info').classList.contains('hidden'), "today's board line is hidden");
 });
 
@@ -88,7 +91,7 @@ test('the pause screen shows only its buttons, and the game over screen hides th
   game.key('Escape');
   game.api.gameOver();
   assert.equal(actions.classList.contains('hidden'), true);
-  assert.equal(game.el('overlay-message').textContent, 'Play again');
+  assert.equal(game.el('overlay-message').textContent, 'Space plays again');
 });
 
 test('the M key mutes and the choice is saved', () => {
@@ -96,4 +99,26 @@ test('the M key mutes and the choice is saved', () => {
   game.key('m');
   assert.equal(game.api.getState().muted, true);
   assert.equal(game.store.get('snakeMuted'), 'true');
+});
+
+test('the board and monster settings come before the mode buttons', () => {
+  const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('id="option-row"') < html.indexOf('id="mode-select"'));
+  assert.ok(html.indexOf('id="daily-info"') < html.indexOf('id="mode-select"'));
+});
+
+test('touch targets on the start screen are at least 44 pixels high on phones', () => {
+  const css = readFileSync(path.join(root, 'style.css'), 'utf8');
+  const touch = css.slice(css.lastIndexOf('@media (pointer: coarse) {'));
+  assert.match(touch, /\.option-button \{\s*min-height: 44px;/);
+  assert.match(touch, /#feedback-link \{[^}]*min-height: 44px;/);
+});
+
+test('the daily line keeps the streak number and its word together', () => {
+  const game = loadGame({
+    storage: { snakeMode: 'daily', snakeDailyLast: '2026-12-19', snakeDailyStreak: '3' },
+    now: new Date('2026-12-20T09:00:00'),
+  });
+  const text = game.el('daily-info').textContent;
+  assert.match(text, /^Today's board: [A-Za-z ]+ · Streak: 3\u00A0days$/);
 });

@@ -8,6 +8,19 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-21 (phone test fixes)
+
+A test on a phone-sized touch screen (360 by 800 and 412 by 915 pixels) found these problems, and they are fixed:
+
+- The Board and Monsters buttons and the "Send feedback" link are now at least 44 pixels high on touch screens, so they are easy to tap.
+- The Board and Monsters buttons, and the daily line, now sit above the mode buttons. A tap on a mode starts the game at once, so the settings come first.
+- The mode buttons never shrink so far that "Normal" or "Endless" touches the border. Their hints are 12 pixels instead of 11, with shorter words.
+- The arrow pad also shrinks with the screen width, so the left arrow and the boost button keep about 12 pixels from the screen edges on narrow phones.
+- The game over screen no longer repeats the best score, which is already on the score line above the board. The title is "Game Over" in every mode, the daily line reads "Daily streak: 3 days", and the message says "Tap a mode to play again".
+- The daily line on the start screen is shorter ("Today's board: Ring · Streak: 3 days"), and the number of days never ends up alone on a second line.
+- First-time tips use slightly bigger text on small boards, stay hidden behind the pause screen, and a new tip explains Boost once the snake is long enough to use it.
+- Added six tests.
+
 ### 2026-12-21
 
 - The Android app is now a regular Android app with the game files inside it, in place of the web-based build. It works offline from the first launch, opens "Send feedback" in the browser, and keeps the same package name and upload key. Version code 2.
