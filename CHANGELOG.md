@@ -8,6 +8,13 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-22 (Monday run)
+
+- Added lifetime statistics and achievements. The game now counts, over every game on the device, the games played, foods and monsters eaten, rocks crushed, the best combo, the longest snake and the best score.
+- Thirteen achievements unlock from those numbers, for example "Hungry" (eat 100 foods), "Monster Hunter" (eat 50 monsters), "Long Snake" (grow to 20 segments) and "Full Week" (finish the Daily Challenge 7 days in a row). Each new achievement is announced once with a line on the board. One that is earned at game over is announced at the start of the next game.
+- A new "Progress" button next to "Send feedback" opens a progress screen with the statistics and the list of achievements. Back, Escape or the Android back button returns to the start screen.
+- Added eight tests for the statistics, the achievements and the progress screen. This is roadmap item 3 of Phase 1.
+
 ### 2026-12-21 (phone test fixes)
 
 A test on a phone-sized touch screen (360 by 800 and 412 by 915 pixels) found these problems, and they are fixed:

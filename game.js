@@ -467,6 +467,8 @@
   const overlayScore = document.getElementById('overlay-score');
   const overlayContent = document.getElementById('overlay-content');
   const feedbackLink = document.getElementById('feedback-link');
+  const progressButton = document.getElementById('progress-button');
+  const progressBack = document.getElementById('progress-back');
   const pauseActions = document.getElementById('pause-actions');
   const muteButton = document.getElementById('mute-button');
   const dpad = document.getElementById('dpad');
@@ -580,6 +582,15 @@
 
     handleKey(e) {
       const key = e.key;
+
+      // The progress screen closes with Escape, Enter, Space or Backspace.
+      if (state.phase === 'progress') {
+        if (key === 'Escape' || key === 'Enter' || key === ' ' || key === 'Backspace') {
+          e.preventDefault();
+          goToMenu();
+        }
+        return;
+      }
 
       // On the perk screen, 1, 2 and 3 pick a perk directly. The arrow keys move
       // the highlight, and Space or Enter picks the highlighted perk.
@@ -2041,6 +2052,7 @@
     const combo = state.combo;
     combo.count = combo.ticksLeft > 0 ? combo.count + 1 : 1;
     combo.best = Math.max(combo.best, combo.count);
+    if (combo.count >= 2) recordStats({});
     if (combo.count >= 2) {
       combo.pop = 1;
       SoundFX.play('combo');
@@ -2163,6 +2175,7 @@
     burstAt(rock, Config.COLORS.rockLight, 8, 1.4);
     state.shake = Math.max(state.shake, 0.35);
     state.rocksCrushed++;
+    recordStats({ rocks: 1 });
     SoundFX.play('crunch');
   }
 
@@ -2333,6 +2346,7 @@
     addPoints(info.points, m, info.prey ? info.color : Config.COLORS.combo);
     state.snake.growPending += 1;
     state.monstersEaten++;
+    recordStats({ monsters: 1 });
     burstAt(m, info.color, info.prey ? 14 : 22, info.prey ? 1.3 : 1.8);
     if (!info.prey) {
       // Eating a hunter is a big moment, so the board shakes a little.
@@ -2547,7 +2561,11 @@
     state = createInitialState();
     spawnFood();
     state.phase = 'playing';
+    recordStats({ games: 1 });
     showTip('start');
+    // Announce achievements that were earned but never reached the screen,
+    // for example when the game ended right after they were earned.
+    for (const a of loadUnlocked()) showTip('achievement:' + a);
     if (state.level.walls.size > 0) showTip('walls');
     // One history entry per game, so that the back button pauses instead of
     // leaving the app. A restart reuses the entry that is already there.
@@ -2581,6 +2599,8 @@
   // Leaves the current game and returns to the start screen. The run is not
   // scored, the same as quitting.
   function goToMenu() {
+    // Keep the best score and length of the game that is being left.
+    if (state.phase === 'paused' || state.phase === 'playing') recordStats({});
     state = createInitialState();
     selectMode(selectedMode);
     showOverlay('Greedy Snake', startMessage(), true, 'start');
@@ -2641,6 +2661,7 @@
 
     // A finished Daily Challenge counts toward the streak.
     const streak = state.mode === 'daily' ? recordDailyPlayed(state.dailyKey) : 0;
+    recordStats({});
 
     SoundFX.play('death');
     showOverlay('Game Over', playAgainMessage(), true, 'gameover');
@@ -2822,6 +2843,7 @@
       state.score += points;
       state.speedScore += multiplier;
       state.foodsEaten++;
+      recordStats({ foods: 1 });
       spawnFloatText(state.food.position, '+' + points,
         bonus > 0 ? Config.COLORS.combo : Config.COLORS.text);
       // Save a new best score at once. An endless game never reaches the game
@@ -2923,6 +2945,11 @@
     modeSelect.classList.toggle('hidden', !showModes);
     // The feedback link shows with the mode buttons, on the start and game over screens.
     if (feedbackLink) feedbackLink.classList.toggle('hidden', !showModes);
+    if (progressButton) {
+      progressButton.classList.toggle('hidden', !showModes);
+      updateProgressButton();
+    }
+    if (progressBack) progressBack.classList.toggle('hidden', screen !== 'progress');
     updateModeOptions(showModes);
     perkSelect.classList.add('hidden');
     overlay.classList.remove('faded');
@@ -3050,6 +3077,129 @@
     if (!TIPS[id] || tipsSeen.has(id) || state.tipQueue.includes(id)) return;
     if (state.tip && state.tip.id === id) return;
     state.tipQueue.push(id);
+  }
+
+  // ============================================================
+  // Lifetime statistics and achievements
+  // ============================================================
+  // Statistics add up over every game on this device. Achievements unlock
+  // from them, are announced once with a tip, and are listed on the
+  // progress screen.
+  const STATS_KEY = 'snakeStats';
+  const UNLOCKED_KEY = 'snakeAchievements';
+
+  const ACHIEVEMENTS = [
+    { id: 'firstBite', name: 'First Bite', desc: 'Eat your first food.', test: (s) => s.foods >= 1 },
+    { id: 'hungry', name: 'Hungry', desc: 'Eat 100 foods in all.', test: (s) => s.foods >= 100 },
+    { id: 'glutton', name: 'Glutton', desc: 'Eat 1,000 foods in all.', test: (s) => s.foods >= 1000 },
+    { id: 'monsterSnack', name: 'Monster Snack', desc: 'Eat a monster.', test: (s) => s.monsters >= 1 },
+    { id: 'monsterHunter', name: 'Monster Hunter', desc: 'Eat 50 monsters in all.', test: (s) => s.monsters >= 50 },
+    { id: 'rockCrusher', name: 'Rock Crusher', desc: 'Crush 10 rocks with the hammer.', test: (s) => s.rocks >= 10 },
+    { id: 'comboFive', name: 'Combo Five', desc: 'Reach a combo of x5.', test: (s) => s.bestCombo >= 5 },
+    { id: 'longSnake', name: 'Long Snake', desc: 'Grow to 20 segments.', test: (s) => s.longest >= 20 },
+    { id: 'giantSnake', name: 'Giant Snake', desc: 'Grow to 40 segments.', test: (s) => s.longest >= 40 },
+    { id: 'fiftyPoints', name: 'Fifty Points', desc: 'Score 50 points in one game.', test: (s) => s.bestScore >= 50 },
+    { id: 'regular', name: 'Regular', desc: 'Play 25 games.', test: (s) => s.games >= 25 },
+    { id: 'streakThree', name: 'Three in a Row', desc: 'Finish the Daily Challenge 3 days in a row.', test: (s) => s.dailyStreak >= 3 },
+    { id: 'streakSeven', name: 'Full Week', desc: 'Finish the Daily Challenge 7 days in a row.', test: (s) => s.dailyStreak >= 7 },
+  ];
+
+  // Each achievement has a tip that announces it the first time.
+  for (const a of ACHIEVEMENTS) {
+    TIPS['achievement:' + a.id] = () => 'Achievement: ' + a.name + '. ' + a.desc;
+  }
+
+  function readJson(key, fallback) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || 'null');
+      return value && typeof value === 'object' ? value : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function loadStats() {
+    const saved = readJson(STATS_KEY, {});
+    const stats = { games: 0, foods: 0, monsters: 0, rocks: 0, bestCombo: 0, longest: 0, bestScore: 0 };
+    for (const key of Object.keys(stats)) {
+      if (Number.isFinite(saved[key])) stats[key] = saved[key];
+    }
+    // The longest daily streak is kept by the Daily Challenge itself.
+    stats.dailyStreak = parseInt(localStorage.getItem('snakeDailyBestStreak') || '0', 10);
+    return stats;
+  }
+
+  function loadUnlocked() {
+    const list = readJson(UNLOCKED_KEY, []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  // Adds the given counts to the lifetime statistics, takes the best combo,
+  // length and score of the current game, saves them, and unlocks any
+  // achievement that the new numbers reach.
+  function recordStats(add) {
+    const stats = loadStats();
+    for (const key of Object.keys(add)) stats[key] += add[key];
+    if (state.phase !== 'start') {
+      stats.bestCombo = Math.max(stats.bestCombo, state.combo.best);
+      stats.longest = Math.max(stats.longest, state.snake.segments.length + state.snake.growPending);
+      stats.bestScore = Math.max(stats.bestScore, state.score);
+    }
+    const saved = Object.assign({}, stats);
+    delete saved.dailyStreak;
+    localStorage.setItem(STATS_KEY, JSON.stringify(saved));
+
+    const unlocked = loadUnlocked();
+    let changed = false;
+    for (const a of ACHIEVEMENTS) {
+      if (!unlocked.includes(a.id) && a.test(stats)) {
+        unlocked.push(a.id);
+        changed = true;
+        showTip('achievement:' + a.id);
+      }
+    }
+    if (changed) localStorage.setItem(UNLOCKED_KEY, JSON.stringify(unlocked));
+    return stats;
+  }
+
+  function updateProgressButton() {
+    if (!progressButton) return;
+    const count = progressButton.querySelector('.progress-count');
+    if (count) count.textContent = loadUnlocked().length + ' of ' + ACHIEVEMENTS.length;
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  // The progress screen: lifetime statistics, then every achievement with a
+  // mark that shows whether it is unlocked.
+  function showProgress() {
+    if (state.phase !== 'start' && state.phase !== 'gameover') return;
+    state = createInitialState();
+    state.phase = 'progress';
+    const stats = loadStats();
+    const unlocked = loadUnlocked();
+    showOverlay('Progress', unlocked.length + ' of ' + ACHIEVEMENTS.length + ' achievements', false, 'progress');
+    const statLine = [
+      'Games: ' + stats.games,
+      'Foods: ' + stats.foods,
+      'Monsters: ' + stats.monsters,
+      'Best score: ' + stats.bestScore,
+      'Longest snake: ' + stats.longest,
+      'Best combo: x' + stats.bestCombo,
+    ].join(' · ');
+    const items = ACHIEVEMENTS.map((a) => {
+      const done = unlocked.includes(a.id);
+      return '<li class="' + (done ? 'unlocked' : 'locked') + '">' +
+        '<span class="achievement-mark" aria-hidden="true">' + (done ? '★' : '☆') + '</span>' +
+        '<span class="achievement-text"><strong>' + escapeHtml(a.name) + '</strong> ' +
+        escapeHtml(a.desc) + (done ? '' : ' <span class="visually-hidden">(locked)</span>') + '</span></li>';
+    }).join('');
+    overlayScore.classList.remove('hidden');
+    overlayScore.innerHTML = '<span class="stat-line">' + statLine + '</span>' +
+      '<ul class="achievement-list">' + items + '</ul>';
+    fitOverlay();
   }
 
   // Counts down the tip on show and brings in the next one.
@@ -3206,6 +3356,29 @@
       feedbackLink.addEventListener('touchend', keep);
     }
 
+    // The progress button and its Back button stop their taps here, so that a
+    // tap does not also start a game.
+    if (progressButton) {
+      const open = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showProgress();
+        progressButton.blur();
+      };
+      progressButton.addEventListener('click', open);
+      progressButton.addEventListener('touchend', open, { passive: false });
+    }
+    if (progressBack) {
+      const back = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        goToMenu();
+        progressBack.blur();
+      };
+      progressBack.addEventListener('click', back);
+      progressBack.addEventListener('touchend', back, { passive: false });
+    }
+
     canvas.addEventListener('click', handleStartTap);
     overlay.addEventListener('click', handleStartTap);
     overlay.addEventListener('touchend', (e) => {
@@ -3259,7 +3432,7 @@
         } else if (state.phase === 'perk') {
           // A perk must be picked first, so back does nothing here.
           history.pushState({ greedySnake: 'game' }, '');
-        } else if (state.phase === 'paused' || state.phase === 'gameover') {
+        } else if (state.phase === 'paused' || state.phase === 'gameover' || state.phase === 'progress') {
           goToMenu();
         }
       });
@@ -3310,6 +3483,8 @@
       selectMode,
       gameOver,
       updateTips,
+      recordStats,
+      showProgress,
       dayKey,
     };
   }

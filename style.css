@@ -656,3 +656,60 @@ body {
     padding: 0 14px;
   }
 }
+
+/* ---------- Progress screen ---------- */
+
+/* The progress button shares a line with the feedback link. */
+#progress-button {
+  display: inline-flex;
+  align-items: center;
+  margin: 10px 6px 0;
+  vertical-align: middle;
+}
+
+#progress-button.hidden,
+#progress-back.hidden {
+  display: none;
+}
+
+#progress-back {
+  display: block;
+  margin: 12px auto 0;
+}
+
+/* The list scrolls inside the board when it is taller than the space left. */
+.achievement-list {
+  list-style: none;
+  margin: 10px auto 0;
+  padding: 0;
+  max-width: 340px;
+  max-height: 42vh;
+  overflow-y: auto;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.achievement-list li {
+  display: flex;
+  gap: 8px;
+  padding: 5px 2px;
+  border-bottom: 1px solid rgba(201, 179, 174, 0.35);
+}
+
+.achievement-list li.locked {
+  opacity: 0.55;
+}
+
+.achievement-mark {
+  color: #E39A7B;
+  flex: 0 0 auto;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
