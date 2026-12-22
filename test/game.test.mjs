@@ -153,7 +153,7 @@ test('the daily streak grows on consecutive days and restarts after a gap', () =
   let game = finish({ snakeDailyLast: '2026-12-19', snakeDailyStreak: '4' });
   assert.equal(game.store.get('snakeDailyStreak'), '5');
   assert.equal(game.store.get('snakeDailyLast'), '2026-12-20');
-  assert.match(game.el('overlay-score').innerHTML, /Daily streak: 5 days/);
+  assert.match(game.el('overlay-score').innerHTML, /Daily streak: 5\u00A0days/);
 
   game = finish({ snakeDailyLast: '2026-12-17', snakeDailyStreak: '9' });
   assert.equal(game.store.get('snakeDailyStreak'), '1');
@@ -256,4 +256,29 @@ test('long play meets power-ups, rocks and monsters and explains each one once',
   assert.ok(seen.some(id => id.startsWith('powerup:')));
   assert.ok(seen.some(id => id.startsWith('monster:')));
   assert.equal(new Set(seen).size, seen.length);
+});
+
+test('a boost tip shows once the snake is long enough to boost', () => {
+  const game = loadGame({ storage: { snakeTipsSeen: '["start"]' } });
+  game.key(' ');
+  game.advance(50);
+  assert.ok(!game.api.getState().tipQueue.includes('boost'));
+  const s = game.api.getState();
+  const tail = s.snake.segments[s.snake.segments.length - 1];
+  s.snake.segments.push({ x: tail.x - 1, y: tail.y });
+  game.api.updateTips(10);
+  const st = game.api.getState();
+  assert.ok(st.tip.id === 'boost' || st.tipQueue.includes('boost'));
+  assert.match(game.api.getState().tip.text, /burst of speed/);
+});
+
+test('a tip waits while the game is paused', () => {
+  const game = loadGame();
+  game.key(' ');
+  game.advance(100);
+  const left = game.api.getState().tip.timeLeft;
+  game.key('Escape');
+  game.advance(2000);
+  assert.equal(game.api.getState().phase, 'paused');
+  assert.equal(game.api.getState().tip.timeLeft, left);
 });
