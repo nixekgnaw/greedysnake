@@ -657,6 +657,17 @@ body {
   }
 }
 
+/* Players who ask their system for less motion get no screen animations. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* ---------- Progress screen ---------- */
 
 /* The progress button shares a line with the feedback link. */

@@ -8,6 +8,12 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-23 (Tuesday run)
+
+- Each portal pair now has its own symbol in the middle: a dot, a triangle or a square. Players who cannot tell the portal colors apart can still see which two portals belong together.
+- The game follows the system setting for reduced motion. When it is on, the board does not shake, explosions and bursts use a third of the particles, the portals stop spinning, and the screen animations are turned off.
+- Added four tests. This finishes roadmap item 1 of Phase 1.
+
 ### 2026-12-22 (Monday run)
 
 - Added lifetime statistics and achievements. The game now counts, over every game on the device, the games played, foods and monsters eaten, rocks crushed, the best combo, the longest snake and the best score.

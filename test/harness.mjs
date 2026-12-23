@@ -100,7 +100,7 @@ class FakeElement {
 }
 
 // Builds a fresh fake page and runs game.js in it. Returns helpers to drive it.
-export function loadGame({ storage = {}, now = new Date('2026-12-20T12:00:00') } = {}) {
+export function loadGame({ storage = {}, now = new Date('2026-12-20T12:00:00'), media = {} } = {}) {
   const html = readFileSync(path.join(root, 'index.html'), 'utf8');
   const source = readFileSync(path.join(root, 'game.js'), 'utf8');
 
@@ -171,7 +171,8 @@ export function loadGame({ storage = {}, now = new Date('2026-12-20T12:00:00') }
     performance: { now: () => clock },
     requestAnimationFrame: (fn) => { frameCallback = fn; return 1; },
     devicePixelRatio: 1,
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    // Media queries match only when a test lists them in `media`.
+    matchMedia: (query) => ({ matches: Boolean(media[query]), addEventListener() {} }),
     addEventListener: (type, fn) => { (windowListeners[type] ||= []).push(fn); },
     // Asks game.js to install its test hook.
     __SNAKE_TEST__: true,

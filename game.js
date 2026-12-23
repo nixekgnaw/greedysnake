@@ -230,6 +230,9 @@
     },
   ];
 
+  // The symbols drawn in the middle of each portal pair, in pair order.
+  const PORTAL_SYMBOLS = ['dot', 'triangle', 'square'];
+
   // Turns a level map into a set of wall cells and a list of portal pairs.
   function parseLevel(level) {
     const walls = new Set();
@@ -256,7 +259,14 @@
     Object.keys(ends).sort().forEach((id, index) => {
       const pair = ends[id];
       if (!pair.a || !pair.b) return;
-      portals.push({ a: pair.a, b: pair.b, color: Config.COLORS.portals[index % Config.COLORS.portals.length] });
+      // Each pair also gets its own symbol, so that players who cannot tell
+      // the colors apart can still match the two ends of a pair.
+      portals.push({
+        a: pair.a,
+        b: pair.b,
+        color: Config.COLORS.portals[index % Config.COLORS.portals.length],
+        symbol: PORTAL_SYMBOLS[index % PORTAL_SYMBOLS.length],
+      });
       portalAt.set(pair.a.x + ',' + pair.a.y, pair.b);
       portalAt.set(pair.b.x + ',' + pair.b.y, pair.a);
     });
@@ -486,6 +496,9 @@
 
   // Touch devices get "Tap" wording in the pause message instead of keyboard hints.
   const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+  // Players who ask their system for less motion get no screen shake, fewer
+  // particles and portals that do not spin.
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let cellSize = 0;
   let canvasLogicalSize = 0;
@@ -889,6 +902,7 @@
   // Particles
   // ============================================================
   function spawnParticles(px, py, color, count, speedMul) {
+    if (reducedMotion) count = Math.ceil(count / 3);
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = (0.5 + Math.random() * 1.5) * (speedMul || 1);
@@ -1643,6 +1657,23 @@
 
     // A portal is a glowing ring with a slowly turning dashed inner ring. Both
     // ends of a pair share one color.
+    // The symbol in the middle of a portal: a dot, a triangle or a square.
+    drawPortalSymbol(symbol, cx, cy, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (symbol === 'triangle') {
+        ctx.moveTo(cx, cy - r * 1.15);
+        ctx.lineTo(cx + r * 1.05, cy + r * 0.75);
+        ctx.lineTo(cx - r * 1.05, cy + r * 0.75);
+        ctx.closePath();
+      } else if (symbol === 'square') {
+        ctx.rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7);
+      } else {
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    },
+
     drawPortals() {
       for (const portal of state.level.portals) {
         for (const end of [portal.a, portal.b]) {
@@ -1659,12 +1690,14 @@
           ctx.arc(cx, cy, cellSize * 0.4, 0, Math.PI * 2);
           ctx.stroke();
           ctx.shadowBlur = 0;
-          ctx.lineWidth = Math.max(1, cellSize * 0.07);
-          ctx.setLineDash([cellSize * 0.12, cellSize * 0.1]);
-          ctx.lineDashOffset = state.time * cellSize * 0.6;
+          ctx.lineWidth = Math.max(1, cellSize * 0.06);
+          ctx.setLineDash([cellSize * 0.1, cellSize * 0.09]);
+          ctx.lineDashOffset = reducedMotion ? 0 : state.time * cellSize * 0.6;
           ctx.beginPath();
-          ctx.arc(cx, cy, cellSize * 0.22, 0, Math.PI * 2);
+          ctx.arc(cx, cy, cellSize * 0.28, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.setLineDash([]);
+          this.drawPortalSymbol(portal.symbol, cx, cy, cellSize * 0.14, portal.color);
           ctx.restore();
         }
       }
@@ -1886,7 +1919,7 @@
     render() {
       // A blast shakes the whole board for a moment.
       ctx.save();
-      if (state.shake > 0) {
+      if (state.shake > 0 && !reducedMotion) {
         const amount = state.shake * cellSize * 0.35;
         ctx.translate((Math.random() - 0.5) * amount, (Math.random() - 0.5) * amount);
       }
