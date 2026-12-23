@@ -600,7 +600,7 @@
       if (state.phase === 'progress') {
         if (key === 'Escape' || key === 'Enter' || key === ' ' || key === 'Backspace') {
           e.preventDefault();
-          goToMenu();
+          leaveToMenu();
         }
         return;
       }
@@ -1697,7 +1697,9 @@
           ctx.arc(cx, cy, cellSize * 0.28, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
-          this.drawPortalSymbol(portal.symbol, cx, cy, cellSize * 0.14, portal.color);
+          // The symbol is dark and fills the inner ring, so that it can be read
+          // on a phone, where a cell is about 17 pixels wide.
+          this.drawPortalSymbol(portal.symbol, cx, cy, cellSize * 0.19, Config.COLORS.text);
           ctx.restore();
         }
       }
@@ -2602,9 +2604,7 @@
     if (state.level.walls.size > 0) showTip('walls');
     // One history entry per game, so that the back button pauses instead of
     // leaving the app. A restart reuses the entry that is already there.
-    if (window.history && history.pushState && !(history.state && history.state.greedySnake)) {
-      history.pushState({ greedySnake: 'game' }, '');
-    }
+    pushHistoryEntry();
     hideOverlay();
     updatePauseButton();
     SoundFX.play('start');
@@ -2627,6 +2627,22 @@
     state.phase = 'playing';
     hideOverlay();
     updatePauseButton();
+  }
+
+  // Adds the history entry that the back button uses up, unless it is already
+  // there. A game and the progress screen each need one, so that the back
+  // button returns to the start screen instead of leaving the app.
+  function pushHistoryEntry() {
+    if (window.history && history.pushState && !(history.state && history.state.greedySnake)) {
+      history.pushState({ greedySnake: 'game' }, '');
+    }
+  }
+
+  // Returns to the start screen from a button or a key, and drops the history
+  // entry, so that the next back leaves as usual.
+  function leaveToMenu() {
+    goToMenu();
+    if (window.history && history.state && history.state.greedySnake) history.back();
   }
 
   // Leaves the current game and returns to the start screen. The run is not
@@ -2961,6 +2977,9 @@
     const content = overlayContent;
     if (!content || !overlay.clientHeight) return;
     content.style.transform = '';
+    // The progress screen fills the overlay and scrolls its list, so its text
+    // is never scaled down.
+    if (overlay.dataset.screen === 'progress') return;
     const room = overlay.clientHeight - 12;
     const wide = overlay.clientWidth - 8;
     const scale = Math.min(1, room / content.offsetHeight, wide / content.offsetWidth);
@@ -3214,24 +3233,28 @@
     const stats = loadStats();
     const unlocked = loadUnlocked();
     showOverlay('Progress', unlocked.length + ' of ' + ACHIEVEMENTS.length + ' achievements', false, 'progress');
-    const statLine = [
-      'Games: ' + stats.games,
-      'Foods: ' + stats.foods,
-      'Monsters: ' + stats.monsters,
-      'Best score: ' + stats.bestScore,
-      'Longest snake: ' + stats.longest,
-      'Best combo: x' + stats.bestCombo,
-    ].join(' · ');
+    // The statistics are a small table: each number sits above its label.
+    const statItems = [
+      ['Games', stats.games],
+      ['Foods', stats.foods],
+      ['Monsters', stats.monsters],
+      ['Best score', stats.bestScore],
+      ['Longest snake', stats.longest],
+      ['Best combo', 'x' + stats.bestCombo],
+    ].map(([label, value]) => '<span class="stat"><span class="stat-value">' + value +
+      '</span> <span class="stat-label">' + label + '</span></span>').join('');
     const items = ACHIEVEMENTS.map((a) => {
       const done = unlocked.includes(a.id);
       return '<li class="' + (done ? 'unlocked' : 'locked') + '">' +
         '<span class="achievement-mark" aria-hidden="true">' + (done ? '★' : '☆') + '</span>' +
         '<span class="achievement-text"><strong>' + escapeHtml(a.name) + '</strong> ' +
-        escapeHtml(a.desc) + (done ? '' : ' <span class="visually-hidden">(locked)</span>') + '</span></li>';
+        escapeHtml(a.desc) + ' <span class="visually-hidden">(' + (done ? 'unlocked' : 'locked') + ')</span></span></li>';
     }).join('');
     overlayScore.classList.remove('hidden');
-    overlayScore.innerHTML = '<span class="stat-line">' + statLine + '</span>' +
+    overlayScore.innerHTML = '<span class="stat-grid">' + statItems + '</span>' +
       '<ul class="achievement-list">' + items + '</ul>';
+    // The back button on the phone closes this screen instead of the app.
+    pushHistoryEntry();
     fitOverlay();
   }
 
@@ -3405,7 +3428,7 @@
       const back = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        goToMenu();
+        leaveToMenu();
         progressBack.blur();
       };
       progressBack.addEventListener('click', back);
@@ -3430,11 +3453,7 @@
         const action = btn.dataset.action;
         if (action === 'resume') resumeGame();
         else if (action === 'restart') startGame();
-        else {
-          goToMenu();
-          // Drop the game's history entry, so the next back leaves as usual.
-          if (window.history && history.state && history.state.greedySnake) history.back();
-        }
+        else leaveToMenu();
         btn.blur();
       };
       btn.addEventListener('click', act);

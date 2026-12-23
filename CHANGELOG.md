@@ -8,6 +8,18 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-23 (phone test of the week's work)
+
+The week's branch was played in a browser at phone sizes (360 by 800 and 412 by 915 pixels), through every screen and mode. The test found these problems, and they are fixed:
+
+- The Progress screen was shrunk to fit inside the board, so its text was about 8 pixels high at 360 pixels wide, the list had to be scrolled, and the Back button was 30 pixels high. On a phone the screen now also covers the arrow pad and the boost button, which have no use there. The text keeps its full size, all 13 achievements show without scrolling at both sizes, and the Back button is 48 pixels high. On other screens the list scrolls inside the board.
+- The statistics on the Progress screen are a table of six numbers with their labels, instead of one long line that wrapped in the middle.
+- Locked achievements were drawn at about half strength and were hard to read. They now use the full text color. An unlocked achievement has a filled star and a tinted background.
+- The Android back button on the Progress screen closed the app when no game had been played yet. The Progress screen now adds its own history entry, so the back button returns to the start screen. The Back button and the Escape key remove that entry again.
+- The Progress button read "Progress:0 of 13" without a space, and it sat 6 pixels lower than the "Send feedback" link next to it. Both are fixed.
+- The portal symbols were about 5 pixels wide on a phone and had the same color as the ring around them, so a dot and a triangle looked alike. The symbols are now a third larger and use the dark text color.
+- Added six tests and updated one, for the Progress screen layout, the back button and the portal symbols. The test harness can now stand in for the browser history.
+
 ### 2026-12-23 (Tuesday run)
 
 - Each portal pair now has its own symbol in the middle: a dot, a triangle or a square. Players who cannot tell the portal colors apart can still see which two portals belong together.

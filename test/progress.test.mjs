@@ -1,7 +1,12 @@
 // Run with: node --test test/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { loadGame } from './harness.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const stats = (game) => JSON.parse(game.store.get('snakeStats'));
 const unlocked = (game) => JSON.parse(game.store.get('snakeAchievements') || '[]');
@@ -76,7 +81,9 @@ test('the progress screen lists the statistics and every achievement', () => {
   assert.equal(game.el('overlay-title').textContent, 'Progress');
   assert.equal(game.el('overlay-message').textContent, '1 of 13 achievements');
   const html = game.el('overlay-score').innerHTML;
-  assert.match(html, /Games: 3 · Foods: 12/);
+  assert.match(html, /<span class="stat-value">3<\/span> <span class="stat-label">Games<\/span>/);
+  assert.match(html, /<span class="stat-value">12<\/span> <span class="stat-label">Foods<\/span>/);
+  assert.equal((html.match(/class="stat"/g) || []).length, 6);
   assert.equal((html.match(/<li /g) || []).length, 13);
   assert.equal((html.match(/class="unlocked"/g) || []).length, 1);
   assert.equal(game.el('progress-back').classList.contains('hidden'), false);
@@ -98,4 +105,59 @@ test('a damaged statistics record is replaced, not trusted', () => {
   assert.equal(stats(game).games, 1);
   game.api.gameOver();
   assert.equal(game.el('progress-button').querySelector('.progress-count').textContent, '0 of 13');
+});
+
+test('the back button closes the progress screen instead of leaving the app', () => {
+  const game = loadGame({ history: true });
+  assert.equal(game.historyEntries.length, 1);
+  game.api.showProgress();
+  // The screen adds one history entry for the back button to use up.
+  assert.equal(game.historyEntries.length, 2);
+  game.back();
+  assert.equal(game.api.getState().phase, 'start');
+  assert.equal(game.historyEntries.length, 1);
+});
+
+test('the Back button on the progress screen leaves no history entry behind', () => {
+  const game = loadGame({ history: true });
+  game.api.showProgress();
+  game.el('progress-back').dispatch('click');
+  assert.equal(game.api.getState().phase, 'start');
+  assert.equal(game.historyEntries.length, 1);
+  // Escape does the same.
+  game.api.showProgress();
+  game.key('Escape');
+  assert.equal(game.api.getState().phase, 'start');
+  assert.equal(game.historyEntries.length, 1);
+});
+
+test('the progress screen after a game reuses the history entry of that game', () => {
+  const game = loadGame({ history: true });
+  game.key(' ');
+  game.api.gameOver();
+  assert.equal(game.historyEntries.length, 2);
+  game.api.showProgress();
+  assert.equal(game.historyEntries.length, 2);
+});
+
+test('the progress screen is never scaled down to fit', () => {
+  const game = loadGame();
+  // Content that is far taller than the overlay.
+  game.el('overlay-content').offsetHeight = 1200;
+  game.el('overlay-content').offsetWidth = 300;
+  game.api.showProgress();
+  assert.equal(game.el('overlay-content').style.transform, '');
+  // The start screen still shrinks to fit.
+  game.key('Escape');
+  assert.match(game.el('overlay-content').style.transform, /^scale\(0\.\d+\)$/);
+});
+
+test('the style sheet gives the progress screen the room under the board on phones', () => {
+  const css = readFileSync(path.join(root, 'style.css'), 'utf8');
+  assert.match(css, /@media \(pointer: coarse\) and \(orientation: portrait\) \{\s*\.overlay\[data-screen="progress"\] \{[^}]*height: calc\(100% \+ var\(--below\)/);
+  // An inline-flex button drops the space in "Progress: 0 of 13".
+  const button = css.match(/#progress-button \{([^}]*)\}/)[1];
+  assert.doesNotMatch(button, /flex/);
+  // Locked achievements keep the full text color.
+  assert.doesNotMatch(css, /li\.locked\s*\{[^}]*opacity/);
 });

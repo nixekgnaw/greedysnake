@@ -670,11 +670,15 @@ body {
 
 /* ---------- Progress screen ---------- */
 
-/* The progress button shares a line with the feedback link. */
+/* The progress button shares a line with the feedback link. Both are centered
+   on the same line, whatever their heights. */
 #progress-button {
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
   margin: 10px 6px 0;
+  vertical-align: middle;
+}
+
+#feedback-link {
   vertical-align: middle;
 }
 
@@ -683,38 +687,124 @@ body {
   display: none;
 }
 
-#progress-back {
-  display: block;
-  margin: 12px auto 0;
+/* The progress screen fills the overlay from top to bottom: the title, the
+   number of achievements, the statistics, the list and the Back button. The
+   list takes the room that is left and scrolls when it is taller than that. */
+.overlay[data-screen="progress"] {
+  align-items: stretch;
 }
 
-/* The list scrolls inside the board when it is taller than the space left. */
+.overlay[data-screen="progress"] #overlay-content {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 420px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+}
+
+.overlay[data-screen="progress"] #overlay-content h1 {
+  font-size: 24px;
+  margin-bottom: 2px;
+}
+
+.overlay[data-screen="progress"] #overlay-message {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.overlay[data-screen="progress"] #overlay-score {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  /* The statistics and the list come after the line with the count. */
+  order: 1;
+}
+
+.overlay[data-screen="progress"] #progress-back {
+  order: 2;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  flex: none;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.stat-value {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.stat-label {
+  font-size: 12px;
+  letter-spacing: 0.3px;
+}
+
+#progress-back {
+  display: block;
+  flex: none;
+  margin: 10px auto 0;
+}
+
 .achievement-list {
   list-style: none;
-  margin: 10px auto 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 8px 0 0;
   padding: 0;
-  max-width: 340px;
-  max-height: 42vh;
   overflow-y: auto;
+  /* The list scrolls with a finger even though the page itself does not. */
+  touch-action: pan-y;
+  overscroll-behavior: contain;
   text-align: left;
   font-size: 13px;
-  line-height: 1.35;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+  line-height: 1.3;
 }
 
 .achievement-list li {
   display: flex;
   gap: 8px;
-  padding: 5px 2px;
+  padding: 4px 4px;
   border-bottom: 1px solid rgba(201, 179, 174, 0.35);
 }
 
-.achievement-list li.locked {
-  opacity: 0.55;
+.achievement-list li:last-child {
+  border-bottom: none;
+}
+
+/* A locked achievement keeps the full text color, so it stays readable. The
+   star and the background show which ones are unlocked. */
+.achievement-list strong {
+  font-weight: 600;
+}
+
+.achievement-list li.unlocked {
+  background: rgba(227, 154, 123, 0.14);
+  border-radius: 6px;
 }
 
 .achievement-mark {
-  color: #E39A7B;
+  color: #8A7C90;
   flex: 0 0 auto;
+}
+
+.achievement-list li.unlocked .achievement-mark {
+  color: #D9734C;
 }
 
 .visually-hidden {
@@ -723,4 +813,15 @@ body {
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+
+/* On a phone in portrait the progress screen also covers the arrow pad and the
+   boost button, which have no use there. That gives the list enough room to
+   show every achievement at a readable size. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .overlay[data-screen="progress"] {
+    height: calc(100% + var(--below) - 8px);
+    background: #F5F0EB;
+    z-index: 2;
+  }
 }
