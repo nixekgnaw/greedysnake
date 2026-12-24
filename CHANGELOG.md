@@ -8,6 +8,12 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-24 (Wednesday run)
+
+- New board: Crossroads. It has four corner walls and three portal pairs, so it is the first board where all three portal symbols appear. Pick it with the Board button.
+- On a short screen in landscape, the achievements on the Progress screen sit in two columns, so most of them show without scrolling.
+- Added two tests, and the two-minute autopilot test now also plays the new board.
+
 ### 2026-12-23 (phone test of the week's work)
 
 The week's branch was played in a browser at phone sizes (360 by 800 and 412 by 915 pixels), through every screen and mode. The test found these problems, and they are fixed:

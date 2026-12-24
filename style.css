@@ -815,6 +815,21 @@ body {
   clip: rect(0 0 0 0);
 }
 
+/* On a short screen in landscape the achievements sit in two columns, so that
+   most of them show without scrolling. */
+@media (orientation: landscape) and (max-height: 540px) {
+  .achievement-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+    align-content: start;
+  }
+
+  .achievement-list li:nth-last-child(2) {
+    border-bottom: none;
+  }
+}
+
 /* On a phone in portrait the progress screen also covers the arrow pad and the
    boost button, which have no use there. That gives the list enough room to
    show every achievement at a readable size. */

@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
 test('each portal pair on a board has its own symbol', () => {
-  for (const level of ['twin', 'ring', 'fortress']) {
+  for (const level of ['twin', 'ring', 'fortress', 'cross']) {
     const game = loadGame({ storage: { snakeLevel: level } });
     game.key(' ');
     const portals = game.api.getState().level.portals;
@@ -19,6 +19,16 @@ test('each portal pair on a board has its own symbol', () => {
     assert.equal(new Set(symbols).size, symbols.length, level + ' pairs have different symbols');
     for (const s of symbols) assert.ok(['dot', 'triangle', 'square'].includes(s));
   }
+});
+
+test('the Crossroads board uses all three portal symbols', () => {
+  const game = loadGame({ storage: { snakeLevel: 'cross' } });
+  game.key(' ');
+  const s = game.api.getState();
+  assert.equal(s.level.name, 'Crossroads');
+  assert.equal(s.level.portals.map(p => p.symbol).sort().join(), 'dot,square,triangle');
+  // The start row stays free, so the snake never starts next to a wall.
+  for (let x = 0; x < 20; x++) assert.ok(!s.level.walls.has(x + ',10'));
 });
 
 test('reduced motion spawns fewer particles', () => {

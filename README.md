@@ -41,7 +41,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
   - Spiker (red) bounces diagonally across the board and off obstacles. It is worth 10 points
   - Watcher (violet) slowly drifts toward the head, and its eye follows you. It is worth 12 points
   - Monsters can be turned off on the start screen
-- Four boards: Open, Twin Walls, Ring and Fortress. The hand-made boards have walls and colored portals. A snake that enters a portal comes out of the portal with the same color and keeps its direction. The two portals of a pair also share a symbol: a dot, a triangle or a square. Walls never break. A wall ends a Normal game. In Endless mode the snake loses its back half and turns around
+- Five boards: Open, Twin Walls, Ring, Fortress and Crossroads. The hand-made boards have walls and colored portals. A snake that enters a portal comes out of the portal with the same color and keeps its direction. The two portals of a pair also share a symbol: a dot, a triangle or a square. Walls never break. A wall ends a Normal game. In Endless mode the snake loses its back half and turns around
 - Boost: give up your last segment for 8 moves at double speed
 - Endless perks: after every 10 foods in Endless mode, the game pauses and offers three perks. A perk lasts for the rest of the game. The perks are Shield (ignore one bite or rock crash), Long Charge, Rock Breaker, Long Fuse, Lucky Charm, Sweet Tooth and Easy Pace. Pick one with a tap, or with the 1, 2 and 3 keys
 - Floating "+points" text, a "New best!" message and the longest combo on the game over screen

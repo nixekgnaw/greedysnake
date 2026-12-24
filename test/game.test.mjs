@@ -94,7 +94,7 @@ test('the left and right keys step through the three modes', () => {
 });
 
 for (const mode of ['normal', 'endless', 'daily']) {
-  for (const level of ['open', 'twin', 'ring', 'fortress']) {
+  for (const level of ['open', 'twin', 'ring', 'fortress', 'cross']) {
     test(`${mode} mode on the ${level} board runs for two minutes without errors`, () => {
       const game = loadGame({ storage: { snakeMode: mode, snakeLevel: level } });
       game.key(' ');
