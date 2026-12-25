@@ -8,6 +8,12 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-25 (Thursday run)
+
+- The Board button now opens a board picker: all five boards show as buttons in place of the settings row, and one tap picks a board. Before, the button stepped through the boards one at a time. The Up and Down keys still step through them.
+- Fixed a test that failed now and then on the Crossroads board. The test player planned its path without portals, so it could walk into a portal, turn back and meet the same portal again forever. It now steps around portals. The game itself was not affected.
+- Added two tests. This is the second part of roadmap item 6 of Phase 1.
+
 ### 2026-12-24 (Wednesday run)
 
 - New board: Crossroads. It has four corner walls and three portal pairs, so it is the first board where all three portal symbols appear. Pick it with the Board button.

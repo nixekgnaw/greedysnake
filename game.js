@@ -517,6 +517,7 @@
   const monsterToggle = document.getElementById('monster-toggle');
   const boostButton = document.getElementById('boost-button');
   const levelButton = document.getElementById('level-button');
+  const boardPicker = document.getElementById('board-picker');
   const optionRow = document.getElementById('option-row');
   const dailyInfo = document.getElementById('daily-info');
 
@@ -673,6 +674,7 @@
           e.preventDefault();
           const step = (key === 'ArrowUp' || key === 'w' || key === 'W') ? -1 : 1;
           selectLevel((selectedLevel + step + LEVELS.length) % LEVELS.length);
+          closeBoardPicker();
           return;
         }
       }
@@ -2152,6 +2154,43 @@
     }
   }
 
+  // The board picker takes the place of the option row and shows every board
+  // as its own button, so a board is one tap away instead of up to four.
+  function openBoardPicker() {
+    if (!boardPicker) return;
+    boardPicker.innerHTML = '';
+    LEVELS.forEach((level, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option-button board-choice';
+      btn.dataset.index = String(index);
+      btn.textContent = level.name;
+      btn.setAttribute('aria-pressed', String(index === selectedLevel));
+      // A choice must not also start a game, so its events stop here.
+      const choose = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        chooseBoard(index);
+      };
+      btn.addEventListener('click', choose);
+      btn.addEventListener('touchend', choose, { passive: false });
+      boardPicker.appendChild(btn);
+    });
+    optionRow.classList.add('hidden');
+    boardPicker.classList.remove('hidden');
+  }
+
+  function closeBoardPicker() {
+    if (!boardPicker || boardPicker.classList.contains('hidden')) return;
+    boardPicker.classList.add('hidden');
+    optionRow.classList.remove('hidden');
+  }
+
+  function chooseBoard(index) {
+    selectLevel(index);
+    closeBoardPicker();
+  }
+
   function selectLevel(index) {
     selectedLevel = index;
     localStorage.setItem('snakeLevel', LEVELS[index].id);
@@ -3080,6 +3119,8 @@
 
   function updateModeOptions(showModes) {
     const daily = selectedMode === 'daily';
+    // A screen or mode change closes the board picker.
+    if (boardPicker) boardPicker.classList.add('hidden');
     // Right after a Daily Challenge, the game over screen already shows the
     // streak, and the player has just seen today's board, so the line is hidden.
     const justPlayedDaily = state.phase === 'gameover' && state.mode === 'daily';
@@ -3400,14 +3441,16 @@
     monsterToggle.addEventListener('touchend', toggleMonsters, { passive: false });
     setMonstersEnabled(monstersEnabled);
 
-    const cycleLevel = (e) => {
+    // The board button opens the board picker. The Up and Down keys still step
+    // through the boards one at a time.
+    const pickLevel = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      selectLevel((selectedLevel + 1) % LEVELS.length);
+      openBoardPicker();
       levelButton.blur();
     };
-    levelButton.addEventListener('click', cycleLevel);
-    levelButton.addEventListener('touchend', cycleLevel, { passive: false });
+    levelButton.addEventListener('click', pickLevel);
+    levelButton.addEventListener('touchend', pickLevel, { passive: false });
     selectLevel(selectedLevel);
 
     // The boost button reacts on touchstart so that a boost starts at once.
@@ -3561,6 +3604,7 @@
       selectMode,
       gameOver,
       updateTips,
+      openBoardPicker,
       recordStats,
       showProgress,
       dayKey,

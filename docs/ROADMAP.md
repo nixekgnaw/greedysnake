@@ -25,7 +25,7 @@ them into `main`, which updates the live page. Items near the top come first.
 4. Unlockable snake skins and board themes earned through achievements and play. This is the base for any later cosmetic store.
 5. Progressive Web App: a web manifest, an icon and a service worker, so the game works offline and can be installed on a phone home screen. Done in the `play-store` pull request, together with the Google Play preparation.
 
-6. Phone layout follow-ups from the December 21 phone test: move the pause button closer to the thumbs, and let the player pick a board from a list instead of tapping through four boards one by one.
+6. Phone layout follow-ups from the December 21 phone test: move the pause button closer to the thumbs, and let the player pick a board from a list instead of tapping through four boards one by one. The board picker is built (December 25). The pause button is still to do.
 
 ## Phase 2: Depth (weeks 5 to 8)
 

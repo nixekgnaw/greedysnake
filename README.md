@@ -16,7 +16,7 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 | Choose mode | Left / Right arrow on the start screen | Tap a mode button |
 | Start / Restart | Space / Enter | Tap |
 | Boost | Space, Shift or B | Boost button under the board |
-| Choose a board (Normal and Endless) | Up / Down on the start screen | Board button |
+| Choose a board (Normal and Endless) | Up / Down on the start screen | Board button, then tap a board |
 | Monsters on or off | K on the start screen | Monsters button |
 | Pick a perk (Endless) | 1, 2, 3, or arrows and Enter | Tap a perk |
 | Pause / Resume | Esc / P, or the pause button | Pause button, or the Android back button. The pause screen has Resume, Restart and Menu |

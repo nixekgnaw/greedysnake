@@ -12,6 +12,10 @@ const wrap = (x, y) => [((x % COLS) + COLS) % COLS, ((y % ROWS) + ROWS) % ROWS];
 // Cells the autopilot avoids: walls, rocks, its own body and hunting monsters.
 function blockedCells(s) {
   const blocked = new Set(s.level.walls);
+  // The autopilot plans without portals, so it steps around them. Otherwise it
+  // can loop forever: a portal on its path moves it, it turns back, and it
+  // meets the same portal again. This happened on the Crossroads board.
+  for (const key of s.level.portalAt.keys()) blocked.add(key);
   for (const r of s.rocks) blocked.add(key(r.x, r.y));
   for (const seg of s.snake.segments.slice(0, -1)) blocked.add(key(seg.x, seg.y));
   return blocked;

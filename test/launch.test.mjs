@@ -122,3 +122,29 @@ test('the daily line keeps the streak number and its word together', () => {
   const text = game.el('daily-info').textContent;
   assert.match(text, /^Today's board: [A-Za-z ]+ · Streak: 3\u00A0days$/);
 });
+
+test('the board button opens a picker with every board, and a choice closes it', () => {
+  const game = loadGame();
+  const picker = game.el('board-picker');
+  const row = game.el('option-row');
+  game.el('level-button').dispatch('click');
+  assert.equal(picker.classList.contains('hidden'), false);
+  assert.equal(row.classList.contains('hidden'), true);
+  const names = picker.children.map(b => b.textContent);
+  assert.equal(names.join(), 'Open,Twin Walls,Ring,Fortress,Crossroads');
+  assert.equal(picker.children[0].getAttribute('aria-pressed'), 'true');
+  picker.children[4].dispatch('click');
+  assert.equal(game.store.get('snakeLevel'), 'cross');
+  assert.equal(game.api.getState().level.name, 'Crossroads');
+  assert.equal(game.api.getState().phase, 'start', 'choosing a board does not start a game');
+  assert.equal(picker.classList.contains('hidden'), true);
+  assert.equal(row.classList.contains('hidden'), false);
+  assert.equal(game.el('level-button').querySelector('.level-name').textContent, 'Crossroads');
+});
+
+test('switching the mode closes the board picker', () => {
+  const game = loadGame();
+  game.api.openBoardPicker();
+  game.key('ArrowRight');
+  assert.equal(game.el('board-picker').classList.contains('hidden'), true);
+});

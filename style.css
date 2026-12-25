@@ -413,9 +413,23 @@ body {
   display: none;
 }
 
+#board-picker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+.board-choice[aria-pressed="true"] {
+  border-color: #D4A0A0;
+  background: rgba(212, 160, 160, 0.15);
+}
+
 #daily-info.hidden,
 #mode-select.hidden,
 #perk-select.hidden,
+#board-picker.hidden,
 #option-row.hidden {
   display: none;
 }
