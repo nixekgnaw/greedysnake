@@ -511,6 +511,9 @@
   const scoreDisplay = document.getElementById('score-display');
   const highScoreDisplay = document.getElementById('high-score-display');
   const pauseButton = document.getElementById('pause-button');
+  // A second pause button in the corner of the arrow pad, within reach of the
+  // thumbs on a phone. CSS shows it only where the arrow pad shows.
+  const padPause = document.getElementById('pad-pause');
   const modeSelect = document.getElementById('mode-select');
   const modeButtons = Array.from(document.querySelectorAll('.mode-button'));
   const perkSelect = document.getElementById('perk-select');
@@ -2748,6 +2751,11 @@
     const paused = state.phase === 'paused';
     pauseButton.dataset.state = paused ? 'paused' : 'playing';
     pauseButton.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    if (padPause) {
+      padPause.classList.toggle('hidden', !inGame);
+      padPause.dataset.state = pauseButton.dataset.state;
+      padPause.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    }
   }
 
   function gameOver() {
@@ -3565,6 +3573,21 @@
       pauseButton.blur();
     });
 
+    // The arrow pad's pause button reacts on touchstart, like the arrows, and
+    // its touch does not also count as a click or a swipe.
+    if (padPause) {
+      padPause.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePause();
+      }, { passive: false });
+      padPause.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+        padPause.blur();
+      });
+    }
+
     // While the game is paused, tapping or clicking the overlay resumes it.
     // touchend handles phone taps directly and calls preventDefault() so the
     // follow-up synthetic click does not fire a second time.
@@ -3604,6 +3627,7 @@
       selectMode,
       gameOver,
       updateTips,
+      togglePause,
       openBoardPicker,
       recordStats,
       showProgress,

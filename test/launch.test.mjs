@@ -148,3 +148,25 @@ test('switching the mode closes the board picker', () => {
   game.key('ArrowRight');
   assert.equal(game.el('board-picker').classList.contains('hidden'), true);
 });
+
+test('the arrow pad pause button pauses and resumes, and hides outside a game', () => {
+  const game = loadGame();
+  const pad = game.el('pad-pause');
+  game.api.startGame();
+  assert.equal(pad.classList.contains('hidden'), false);
+  assert.equal(pad.getAttribute('aria-label'), 'Pause');
+  pad.dispatch('touchstart');
+  assert.equal(game.api.getState().phase, 'paused');
+  assert.equal(pad.dataset.state, 'paused');
+  assert.equal(pad.getAttribute('aria-label'), 'Resume');
+  pad.dispatch('click');
+  assert.equal(game.api.getState().phase, 'playing');
+  game.api.gameOver();
+  assert.equal(pad.classList.contains('hidden'), true);
+});
+
+test('on phones the pad pause button sits in a corner cell of the arrow pad', () => {
+  const css = readFileSync(path.join(root, 'style.css'), 'utf8');
+  assert.match(css, /#pad-pause \{\s*grid-column: 1;\s*grid-row: 3;/);
+  assert.match(css, /#hud #pause-button \{\s*display: none;/);
+});

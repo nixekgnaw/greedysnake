@@ -8,6 +8,11 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-26 (Friday run)
+
+- On phones in portrait, the pause button now sits in the lower left corner of the arrow pad, within reach of the thumbs, in place of the score line at the top. It pauses and resumes the game, and it shows the play icon while the game is paused.
+- Added two tests. This finishes roadmap item 6 of Phase 1.
+
 ### 2026-12-25 (Thursday run)
 
 - The Board button now opens a board picker: all five boards show as buttons in place of the settings row, and one tap picks a board. Before, the button stepped through the boards one at a time. The Up and Down keys still step through them.
