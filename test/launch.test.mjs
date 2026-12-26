@@ -50,14 +50,17 @@ test('statistics that are zero are left out of the game over screen', () => {
   const html = game.el('overlay-score').innerHTML;
   assert.doesNotMatch(html, /Longest combo|Monsters eaten|Rocks crushed|stat-line/);
   assert.doesNotMatch(html, /<br>$/);
-  assert.match(html, /Score: 0 · Best: 0/);
+  assert.match(html, /Score: 0<\/span>/);
+  // The best score is on the score line above the board, so it is not repeated.
+  assert.doesNotMatch(html, /Best/);
 });
 
 test('after a Daily Challenge the streak shows once, not twice', () => {
   const game = loadGame({ storage: { snakeMode: 'daily' } });
   game.api.startGame();
   game.api.gameOver();
-  assert.match(game.el('overlay-score').innerHTML, /Daily streak: 1 day · Next challenge at midnight/);
+  assert.match(game.el('overlay-score').innerHTML, /Daily streak: 1\u00A0day<\/span>/);
+  assert.equal(game.el('overlay-title').textContent, 'Game Over');
   assert.ok(game.el('daily-info').classList.contains('hidden'), "today's board line is hidden");
 });
 
@@ -88,7 +91,7 @@ test('the pause screen shows only its buttons, and the game over screen hides th
   game.key('Escape');
   game.api.gameOver();
   assert.equal(actions.classList.contains('hidden'), true);
-  assert.equal(game.el('overlay-message').textContent, 'Play again');
+  assert.equal(game.el('overlay-message').textContent, 'Space plays again');
 });
 
 test('the M key mutes and the choice is saved', () => {
@@ -96,4 +99,74 @@ test('the M key mutes and the choice is saved', () => {
   game.key('m');
   assert.equal(game.api.getState().muted, true);
   assert.equal(game.store.get('snakeMuted'), 'true');
+});
+
+test('the board and monster settings come before the mode buttons', () => {
+  const html = readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('id="option-row"') < html.indexOf('id="mode-select"'));
+  assert.ok(html.indexOf('id="daily-info"') < html.indexOf('id="mode-select"'));
+});
+
+test('touch targets on the start screen are at least 44 pixels high on phones', () => {
+  const css = readFileSync(path.join(root, 'style.css'), 'utf8');
+  const touch = css.slice(css.lastIndexOf('@media (pointer: coarse) {'));
+  assert.match(touch, /\.option-button \{\s*min-height: 44px;/);
+  assert.match(touch, /#feedback-link \{[^}]*min-height: 44px;/);
+});
+
+test('the daily line keeps the streak number and its word together', () => {
+  const game = loadGame({
+    storage: { snakeMode: 'daily', snakeDailyLast: '2026-12-19', snakeDailyStreak: '3' },
+    now: new Date('2026-12-20T09:00:00'),
+  });
+  const text = game.el('daily-info').textContent;
+  assert.match(text, /^Today's board: [A-Za-z ]+ · Streak: 3\u00A0days$/);
+});
+
+test('the board button opens a picker with every board, and a choice closes it', () => {
+  const game = loadGame();
+  const picker = game.el('board-picker');
+  const row = game.el('option-row');
+  game.el('level-button').dispatch('click');
+  assert.equal(picker.classList.contains('hidden'), false);
+  assert.equal(row.classList.contains('hidden'), true);
+  const names = picker.children.map(b => b.textContent);
+  assert.equal(names.join(), 'Open,Twin Walls,Ring,Fortress,Crossroads');
+  assert.equal(picker.children[0].getAttribute('aria-pressed'), 'true');
+  picker.children[4].dispatch('click');
+  assert.equal(game.store.get('snakeLevel'), 'cross');
+  assert.equal(game.api.getState().level.name, 'Crossroads');
+  assert.equal(game.api.getState().phase, 'start', 'choosing a board does not start a game');
+  assert.equal(picker.classList.contains('hidden'), true);
+  assert.equal(row.classList.contains('hidden'), false);
+  assert.equal(game.el('level-button').querySelector('.level-name').textContent, 'Crossroads');
+});
+
+test('switching the mode closes the board picker', () => {
+  const game = loadGame();
+  game.api.openBoardPicker();
+  game.key('ArrowRight');
+  assert.equal(game.el('board-picker').classList.contains('hidden'), true);
+});
+
+test('the arrow pad pause button pauses and resumes, and hides outside a game', () => {
+  const game = loadGame();
+  const pad = game.el('pad-pause');
+  game.api.startGame();
+  assert.equal(pad.classList.contains('hidden'), false);
+  assert.equal(pad.getAttribute('aria-label'), 'Pause');
+  pad.dispatch('touchstart');
+  assert.equal(game.api.getState().phase, 'paused');
+  assert.equal(pad.dataset.state, 'paused');
+  assert.equal(pad.getAttribute('aria-label'), 'Resume');
+  pad.dispatch('click');
+  assert.equal(game.api.getState().phase, 'playing');
+  game.api.gameOver();
+  assert.equal(pad.classList.contains('hidden'), true);
+});
+
+test('on phones the pad pause button sits in a corner cell of the arrow pad', () => {
+  const css = readFileSync(path.join(root, 'style.css'), 'utf8');
+  assert.match(css, /#pad-pause \{\s*grid-column: 1;\s*grid-row: 3;/);
+  assert.match(css, /#hud #pause-button \{\s*display: none;/);
 });

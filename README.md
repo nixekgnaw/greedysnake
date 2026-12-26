@@ -16,10 +16,10 @@ Open the link in any modern browser (desktop or mobile) and start playing.
 | Choose mode | Left / Right arrow on the start screen | Tap a mode button |
 | Start / Restart | Space / Enter | Tap |
 | Boost | Space, Shift or B | Boost button under the board |
-| Choose a board (Normal and Endless) | Up / Down on the start screen | Board button |
+| Choose a board (Normal and Endless) | Up / Down on the start screen | Board button, then tap a board |
 | Monsters on or off | K on the start screen | Monsters button |
 | Pick a perk (Endless) | 1, 2, 3, or arrows and Enter | Tap a perk |
-| Pause / Resume | Esc / P, or the pause button | Pause button, or the Android back button. The pause screen has Resume, Restart and Menu |
+| Pause / Resume | Esc / P, or the pause button | Pause button in the lower left corner of the arrow pad, or the Android back button. The pause screen has Resume, Restart and Menu |
 | Mute | M, or the sound button | Sound button next to the pause button |
 
 ## Features
@@ -41,10 +41,11 @@ Open the link in any modern browser (desktop or mobile) and start playing.
   - Spiker (red) bounces diagonally across the board and off obstacles. It is worth 10 points
   - Watcher (violet) slowly drifts toward the head, and its eye follows you. It is worth 12 points
   - Monsters can be turned off on the start screen
-- Four boards: Open, Twin Walls, Ring and Fortress. The hand-made boards have walls and colored portals. A snake that enters a portal comes out of the portal with the same color and keeps its direction. Walls never break. A wall ends a Normal game. In Endless mode the snake loses its back half and turns around
+- Five boards: Open, Twin Walls, Ring, Fortress and Crossroads. The hand-made boards have walls and colored portals. A snake that enters a portal comes out of the portal with the same color and keeps its direction. The two portals of a pair also share a symbol: a dot, a triangle or a square. Walls never break. A wall ends a Normal game. In Endless mode the snake loses its back half and turns around
 - Boost: give up your last segment for 8 moves at double speed
 - Endless perks: after every 10 foods in Endless mode, the game pauses and offers three perks. A perk lasts for the rest of the game. The perks are Shield (ignore one bite or rock crash), Long Charge, Rock Breaker, Long Fuse, Lucky Charm, Sweet Tooth and Easy Pace. Pick one with a tap, or with the 1, 2 and 3 keys
 - Floating "+points" text, a "New best!" message and the longest combo on the game over screen
+- Lifetime statistics and 13 achievements, shown on the Progress screen. A new achievement is announced once on the board
 - First-time tips: the first time you meet a power-up, a monster, a rock, a combo or a board with walls, a short line on the board explains it. Each tip shows once
 - Web Audio API synthesized sound effects
 - Speed progression every 5 points

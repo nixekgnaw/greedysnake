@@ -100,7 +100,7 @@ class FakeElement {
 }
 
 // Builds a fresh fake page and runs game.js in it. Returns helpers to drive it.
-export function loadGame({ storage = {}, now = new Date('2026-12-20T12:00:00') } = {}) {
+export function loadGame({ storage = {}, now = new Date('2026-12-20T12:00:00'), media = {}, history = false } = {}) {
   const html = readFileSync(path.join(root, 'index.html'), 'utf8');
   const source = readFileSync(path.join(root, 'game.js'), 'utf8');
 
@@ -171,11 +171,27 @@ export function loadGame({ storage = {}, now = new Date('2026-12-20T12:00:00') }
     performance: { now: () => clock },
     requestAnimationFrame: (fn) => { frameCallback = fn; return 1; },
     devicePixelRatio: 1,
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    // Media queries match only when a test lists them in `media`.
+    matchMedia: (query) => ({ matches: Boolean(media[query]), addEventListener() {} }),
     addEventListener: (type, fn) => { (windowListeners[type] ||= []).push(fn); },
     // Asks game.js to install its test hook.
     __SNAKE_TEST__: true,
   };
+  // A stand-in for the browser history, for tests that pass `history: true`.
+  // back() drops the newest entry and tells the game with a popstate event.
+  const entries = [null];
+  if (history) {
+    context.history = {
+      get state() { return entries[entries.length - 1]; },
+      get length() { return entries.length; },
+      pushState(state) { entries.push(state); },
+      back() {
+        if (entries.length < 2) return;
+        entries.pop();
+        for (const fn of windowListeners.popstate || []) fn({ state: entries[entries.length - 1] });
+      },
+    };
+  }
   context.window = context;
   vm.createContext(context);
   vm.runInContext(source, context, { filename: 'game.js' });
@@ -184,6 +200,10 @@ export function loadGame({ storage = {}, now = new Date('2026-12-20T12:00:00') }
     doc,
     store,
     modeButtons,
+    // The entries of the fake history, oldest first.
+    historyEntries: entries,
+    // Presses the browser or Android back button.
+    back() { context.history.back(); },
     el: (id) => doc.getElementById(id),
     // Exposes the game state through the test hook that game.js installs.
     get api() { return context.__snakeTestApi; },

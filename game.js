@@ -228,7 +228,36 @@
         '##########b#########',
       ],
     },
+    {
+      // Three portal pairs, so that all three portal symbols appear.
+      id: 'cross', name: 'Crossroads',
+      map: [
+        '....................',
+        '.........C..........',
+        '..A..............B..',
+        '....................',
+        '....................',
+        '.....###....###.....',
+        '.....#........#.....',
+        '.....#........#.....',
+        '....................',
+        '....................',
+        '....................',
+        '....................',
+        '.....#........#.....',
+        '.....#........#.....',
+        '.....###....###.....',
+        '....................',
+        '....................',
+        '..b..............a..',
+        '..........c.........',
+        '....................',
+      ],
+    },
   ];
+
+  // The symbols drawn in the middle of each portal pair, in pair order.
+  const PORTAL_SYMBOLS = ['dot', 'triangle', 'square'];
 
   // Turns a level map into a set of wall cells and a list of portal pairs.
   function parseLevel(level) {
@@ -256,7 +285,14 @@
     Object.keys(ends).sort().forEach((id, index) => {
       const pair = ends[id];
       if (!pair.a || !pair.b) return;
-      portals.push({ a: pair.a, b: pair.b, color: Config.COLORS.portals[index % Config.COLORS.portals.length] });
+      // Each pair also gets its own symbol, so that players who cannot tell
+      // the colors apart can still match the two ends of a pair.
+      portals.push({
+        a: pair.a,
+        b: pair.b,
+        color: Config.COLORS.portals[index % Config.COLORS.portals.length],
+        symbol: PORTAL_SYMBOLS[index % PORTAL_SYMBOLS.length],
+      });
       portalAt.set(pair.a.x + ',' + pair.a.y, pair.b);
       portalAt.set(pair.b.x + ',' + pair.b.y, pair.a);
     });
@@ -467,23 +503,32 @@
   const overlayScore = document.getElementById('overlay-score');
   const overlayContent = document.getElementById('overlay-content');
   const feedbackLink = document.getElementById('feedback-link');
+  const progressButton = document.getElementById('progress-button');
+  const progressBack = document.getElementById('progress-back');
   const pauseActions = document.getElementById('pause-actions');
   const muteButton = document.getElementById('mute-button');
   const dpad = document.getElementById('dpad');
   const scoreDisplay = document.getElementById('score-display');
   const highScoreDisplay = document.getElementById('high-score-display');
   const pauseButton = document.getElementById('pause-button');
+  // A second pause button in the corner of the arrow pad, within reach of the
+  // thumbs on a phone. CSS shows it only where the arrow pad shows.
+  const padPause = document.getElementById('pad-pause');
   const modeSelect = document.getElementById('mode-select');
   const modeButtons = Array.from(document.querySelectorAll('.mode-button'));
   const perkSelect = document.getElementById('perk-select');
   const monsterToggle = document.getElementById('monster-toggle');
   const boostButton = document.getElementById('boost-button');
   const levelButton = document.getElementById('level-button');
+  const boardPicker = document.getElementById('board-picker');
   const optionRow = document.getElementById('option-row');
   const dailyInfo = document.getElementById('daily-info');
 
   // Touch devices get "Tap" wording in the pause message instead of keyboard hints.
   const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+  // Players who ask their system for less motion get no screen shake, fewer
+  // particles and portals that do not spin.
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let cellSize = 0;
   let canvasLogicalSize = 0;
@@ -581,6 +626,15 @@
     handleKey(e) {
       const key = e.key;
 
+      // The progress screen closes with Escape, Enter, Space or Backspace.
+      if (state.phase === 'progress') {
+        if (key === 'Escape' || key === 'Enter' || key === ' ' || key === 'Backspace') {
+          e.preventDefault();
+          leaveToMenu();
+        }
+        return;
+      }
+
       // On the perk screen, 1, 2 and 3 pick a perk directly. The arrow keys move
       // the highlight, and Space or Enter picks the highlighted perk.
       if (state.phase === 'perk') {
@@ -623,6 +677,7 @@
           e.preventDefault();
           const step = (key === 'ArrowUp' || key === 'w' || key === 'W') ? -1 : 1;
           selectLevel((selectedLevel + step + LEVELS.length) % LEVELS.length);
+          closeBoardPicker();
           return;
         }
       }
@@ -878,6 +933,7 @@
   // Particles
   // ============================================================
   function spawnParticles(px, py, color, count, speedMul) {
+    if (reducedMotion) count = Math.ceil(count / 3);
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = (0.5 + Math.random() * 1.5) * (speedMul || 1);
@@ -1632,6 +1688,23 @@
 
     // A portal is a glowing ring with a slowly turning dashed inner ring. Both
     // ends of a pair share one color.
+    // The symbol in the middle of a portal: a dot, a triangle or a square.
+    drawPortalSymbol(symbol, cx, cy, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (symbol === 'triangle') {
+        ctx.moveTo(cx, cy - r * 1.15);
+        ctx.lineTo(cx + r * 1.05, cy + r * 0.75);
+        ctx.lineTo(cx - r * 1.05, cy + r * 0.75);
+        ctx.closePath();
+      } else if (symbol === 'square') {
+        ctx.rect(cx - r * 0.85, cy - r * 0.85, r * 1.7, r * 1.7);
+      } else {
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    },
+
     drawPortals() {
       for (const portal of state.level.portals) {
         for (const end of [portal.a, portal.b]) {
@@ -1648,12 +1721,16 @@
           ctx.arc(cx, cy, cellSize * 0.4, 0, Math.PI * 2);
           ctx.stroke();
           ctx.shadowBlur = 0;
-          ctx.lineWidth = Math.max(1, cellSize * 0.07);
-          ctx.setLineDash([cellSize * 0.12, cellSize * 0.1]);
-          ctx.lineDashOffset = state.time * cellSize * 0.6;
+          ctx.lineWidth = Math.max(1, cellSize * 0.06);
+          ctx.setLineDash([cellSize * 0.1, cellSize * 0.09]);
+          ctx.lineDashOffset = reducedMotion ? 0 : state.time * cellSize * 0.6;
           ctx.beginPath();
-          ctx.arc(cx, cy, cellSize * 0.22, 0, Math.PI * 2);
+          ctx.arc(cx, cy, cellSize * 0.28, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.setLineDash([]);
+          // The symbol is dark and fills the inner ring, so that it can be read
+          // on a phone, where a cell is about 17 pixels wide.
+          this.drawPortalSymbol(portal.symbol, cx, cy, cellSize * 0.19, Config.COLORS.text);
           ctx.restore();
         }
       }
@@ -1748,11 +1825,12 @@
     // text wrapped to fit. It fades in and out.
     drawTip() {
       const tip = state.tip;
-      if (!tip || (state.phase !== 'playing' && state.phase !== 'paused')) return;
+      // The pause screen covers the board, so the tip waits until the game resumes.
+      if (!tip || state.phase !== 'playing') return;
       const fadeIn = Math.min(1, (TIP_MS - tip.timeLeft) / 200);
       const fadeOut = Math.min(1, tip.timeLeft / 300);
       const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
-      const fontSize = Math.max(12, Math.round(canvasLogicalSize * 0.034));
+      const fontSize = Math.max(13, Math.round(canvasLogicalSize * 0.036));
       ctx.font = '600 ' + fontSize + 'px "Segoe UI", sans-serif';
       const maxWidth = canvasLogicalSize * 0.84;
       const lines = [];
@@ -1874,7 +1952,7 @@
     render() {
       // A blast shakes the whole board for a moment.
       ctx.save();
-      if (state.shake > 0) {
+      if (state.shake > 0 && !reducedMotion) {
         const amount = state.shake * cellSize * 0.35;
         ctx.translate((Math.random() - 0.5) * amount, (Math.random() - 0.5) * amount);
       }
@@ -2040,6 +2118,7 @@
     const combo = state.combo;
     combo.count = combo.ticksLeft > 0 ? combo.count + 1 : 1;
     combo.best = Math.max(combo.best, combo.count);
+    if (combo.count >= 2) recordStats({});
     if (combo.count >= 2) {
       combo.pop = 1;
       SoundFX.play('combo');
@@ -2076,6 +2155,43 @@
       state.crumbs[i].life -= dt;
       if (state.crumbs[i].life <= 0) state.crumbs.splice(i, 1);
     }
+  }
+
+  // The board picker takes the place of the option row and shows every board
+  // as its own button, so a board is one tap away instead of up to four.
+  function openBoardPicker() {
+    if (!boardPicker) return;
+    boardPicker.innerHTML = '';
+    LEVELS.forEach((level, index) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'option-button board-choice';
+      btn.dataset.index = String(index);
+      btn.textContent = level.name;
+      btn.setAttribute('aria-pressed', String(index === selectedLevel));
+      // A choice must not also start a game, so its events stop here.
+      const choose = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        chooseBoard(index);
+      };
+      btn.addEventListener('click', choose);
+      btn.addEventListener('touchend', choose, { passive: false });
+      boardPicker.appendChild(btn);
+    });
+    optionRow.classList.add('hidden');
+    boardPicker.classList.remove('hidden');
+  }
+
+  function closeBoardPicker() {
+    if (!boardPicker || boardPicker.classList.contains('hidden')) return;
+    boardPicker.classList.add('hidden');
+    optionRow.classList.remove('hidden');
+  }
+
+  function chooseBoard(index) {
+    selectLevel(index);
+    closeBoardPicker();
   }
 
   function selectLevel(index) {
@@ -2162,6 +2278,7 @@
     burstAt(rock, Config.COLORS.rockLight, 8, 1.4);
     state.shake = Math.max(state.shake, 0.35);
     state.rocksCrushed++;
+    recordStats({ rocks: 1 });
     SoundFX.play('crunch');
   }
 
@@ -2332,6 +2449,7 @@
     addPoints(info.points, m, info.prey ? info.color : Config.COLORS.combo);
     state.snake.growPending += 1;
     state.monstersEaten++;
+    recordStats({ monsters: 1 });
     burstAt(m, info.color, info.prey ? 14 : 22, info.prey ? 1.3 : 1.8);
     if (!info.prey) {
       // Eating a hunter is a big moment, so the board shakes a little.
@@ -2546,13 +2664,15 @@
     state = createInitialState();
     spawnFood();
     state.phase = 'playing';
+    recordStats({ games: 1 });
     showTip('start');
+    // Announce achievements that were earned but never reached the screen,
+    // for example when the game ended right after they were earned.
+    for (const a of loadUnlocked()) showTip('achievement:' + a);
     if (state.level.walls.size > 0) showTip('walls');
     // One history entry per game, so that the back button pauses instead of
     // leaving the app. A restart reuses the entry that is already there.
-    if (window.history && history.pushState && !(history.state && history.state.greedySnake)) {
-      history.pushState({ greedySnake: 'game' }, '');
-    }
+    pushHistoryEntry();
     hideOverlay();
     updatePauseButton();
     SoundFX.play('start');
@@ -2577,9 +2697,27 @@
     updatePauseButton();
   }
 
+  // Adds the history entry that the back button uses up, unless it is already
+  // there. A game and the progress screen each need one, so that the back
+  // button returns to the start screen instead of leaving the app.
+  function pushHistoryEntry() {
+    if (window.history && history.pushState && !(history.state && history.state.greedySnake)) {
+      history.pushState({ greedySnake: 'game' }, '');
+    }
+  }
+
+  // Returns to the start screen from a button or a key, and drops the history
+  // entry, so that the next back leaves as usual.
+  function leaveToMenu() {
+    goToMenu();
+    if (window.history && history.state && history.state.greedySnake) history.back();
+  }
+
   // Leaves the current game and returns to the start screen. The run is not
   // scored, the same as quitting.
   function goToMenu() {
+    // Keep the best score and length of the game that is being left.
+    if (state.phase === 'paused' || state.phase === 'playing') recordStats({});
     state = createInitialState();
     selectMode(selectedMode);
     showOverlay('Greedy Snake', startMessage(), true, 'start');
@@ -2613,6 +2751,11 @@
     const paused = state.phase === 'paused';
     pauseButton.dataset.state = paused ? 'paused' : 'playing';
     pauseButton.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    if (padPause) {
+      padPause.classList.toggle('hidden', !inGame);
+      padPause.dataset.state = pauseButton.dataset.state;
+      padPause.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+    }
   }
 
   function gameOver() {
@@ -2640,18 +2783,18 @@
 
     // A finished Daily Challenge counts toward the streak.
     const streak = state.mode === 'daily' ? recordDailyPlayed(state.dailyKey) : 0;
+    recordStats({});
 
     SoundFX.play('death');
-    showOverlay(state.mode === 'daily' ? 'Daily Challenge Over' : 'Game Over', 'Play again', true, 'gameover');
+    showOverlay('Game Over', playAgainMessage(), true, 'gameover');
     overlayScore.classList.remove('hidden');
     // Each part is one line on the game over screen.
     overlayScore.innerHTML = [
       newRecord ? '<span class="new-record">New best!</span>' : '',
-      '<span class="score-line">Score: ' + state.score + ' · ' +
-        (state.mode === 'daily' ? "Today's best: " : 'Best: ') + state.highScore + '</span>',
+      // The best score is already on the score line above the board.
+      '<span class="score-line">Score: ' + state.score + '</span>',
       state.mode === 'daily'
-        ? '<span class="stat-line">Daily streak: ' + streak + (streak === 1 ? ' day' : ' days') +
-          ' · Next challenge at midnight</span>'
+        ? '<span class="stat-line">Daily streak: ' + dayCount(streak) + '</span>'
         : '',
       // Statistics that are zero say nothing, so they are left out, and the
       // line is left out when no statistic is left.
@@ -2822,6 +2965,7 @@
       state.score += points;
       state.speedScore += multiplier;
       state.foodsEaten++;
+      recordStats({ foods: 1 });
       spawnFloatText(state.food.position, '+' + points,
         bonus > 0 ? Config.COLORS.combo : Config.COLORS.text);
       // Save a new best score at once. An endless game never reaches the game
@@ -2906,6 +3050,9 @@
     const content = overlayContent;
     if (!content || !overlay.clientHeight) return;
     content.style.transform = '';
+    // The progress screen fills the overlay and scrolls its list, so its text
+    // is never scaled down.
+    if (overlay.dataset.screen === 'progress') return;
     const room = overlay.clientHeight - 12;
     const wide = overlay.clientWidth - 8;
     const scale = Math.min(1, room / content.offsetHeight, wide / content.offsetWidth);
@@ -2923,6 +3070,11 @@
     modeSelect.classList.toggle('hidden', !showModes);
     // The feedback link shows with the mode buttons, on the start and game over screens.
     if (feedbackLink) feedbackLink.classList.toggle('hidden', !showModes);
+    if (progressButton) {
+      progressButton.classList.toggle('hidden', !showModes);
+      updateProgressButton();
+    }
+    if (progressBack) progressBack.classList.toggle('hidden', screen !== 'progress');
     updateModeOptions(showModes);
     perkSelect.classList.add('hidden');
     overlay.classList.remove('faded');
@@ -2931,6 +3083,18 @@
 
   function startMessage() {
     return isTouchDevice ? 'Tap a mode to start' : 'Arrow keys choose a mode, Space starts';
+  }
+
+  // The game over screen says how to play again, because the mode buttons
+  // below it are what start the next game.
+  function playAgainMessage() {
+    return isTouchDevice ? 'Tap a mode to play again' : 'Space plays again';
+  }
+
+  // "1 day" or "5 days". The no-break space keeps the number and the word on
+  // one line, so a wrapped line never leaves "day" alone.
+  function dayCount(n) {
+    return n + '\u00A0' + (n === 1 ? 'day' : 'days');
   }
 
   function selectMode(mode) {
@@ -2963,6 +3127,8 @@
 
   function updateModeOptions(showModes) {
     const daily = selectedMode === 'daily';
+    // A screen or mode change closes the board picker.
+    if (boardPicker) boardPicker.classList.add('hidden');
     // Right after a Daily Challenge, the game over screen already shows the
     // streak, and the player has just seen today's board, so the line is hidden.
     const justPlayedDaily = state.phase === 'gameover' && state.mode === 'daily';
@@ -2972,8 +3138,7 @@
       const today = dayKey();
       const streak = loadDailyStreak(today);
       dailyInfo.textContent = "Today's board: " + LEVELS[dailyLevelIndex(today)].name +
-        '. Monsters on.' +
-        (streak > 0 ? ' Streak: ' + streak + (streak === 1 ? ' day' : ' days') : '');
+        (streak > 0 ? ' · Streak: ' + dayCount(streak) : '');
     }
   }
 
@@ -3003,6 +3168,9 @@
       ? 'Rock! Hitting it cuts your tail in half.'
       : 'Rock! Hitting it ends the game.',
     combo: () => 'Combo! Eat the next food before the bar runs out for bonus points.',
+    boost: () => isTouchDevice
+      ? 'Tap BOOST to trade one tail segment for a burst of speed.'
+      : 'Press Space to trade one tail segment for a burst of speed.',
     'powerup:double': () => 'Gold star: double points for a while.',
     'powerup:slow': () => 'Blue clock: the snake slows down for a while.',
     'powerup:ghost': () => 'Ghost: pass through rocks and your own body for a while.',
@@ -3038,8 +3206,137 @@
     state.tipQueue.push(id);
   }
 
+  // ============================================================
+  // Lifetime statistics and achievements
+  // ============================================================
+  // Statistics add up over every game on this device. Achievements unlock
+  // from them, are announced once with a tip, and are listed on the
+  // progress screen.
+  const STATS_KEY = 'snakeStats';
+  const UNLOCKED_KEY = 'snakeAchievements';
+
+  const ACHIEVEMENTS = [
+    { id: 'firstBite', name: 'First Bite', desc: 'Eat your first food.', test: (s) => s.foods >= 1 },
+    { id: 'hungry', name: 'Hungry', desc: 'Eat 100 foods in all.', test: (s) => s.foods >= 100 },
+    { id: 'glutton', name: 'Glutton', desc: 'Eat 1,000 foods in all.', test: (s) => s.foods >= 1000 },
+    { id: 'monsterSnack', name: 'Monster Snack', desc: 'Eat a monster.', test: (s) => s.monsters >= 1 },
+    { id: 'monsterHunter', name: 'Monster Hunter', desc: 'Eat 50 monsters in all.', test: (s) => s.monsters >= 50 },
+    { id: 'rockCrusher', name: 'Rock Crusher', desc: 'Crush 10 rocks with the hammer.', test: (s) => s.rocks >= 10 },
+    { id: 'comboFive', name: 'Combo Five', desc: 'Reach a combo of x5.', test: (s) => s.bestCombo >= 5 },
+    { id: 'longSnake', name: 'Long Snake', desc: 'Grow to 20 segments.', test: (s) => s.longest >= 20 },
+    { id: 'giantSnake', name: 'Giant Snake', desc: 'Grow to 40 segments.', test: (s) => s.longest >= 40 },
+    { id: 'fiftyPoints', name: 'Fifty Points', desc: 'Score 50 points in one game.', test: (s) => s.bestScore >= 50 },
+    { id: 'regular', name: 'Regular', desc: 'Play 25 games.', test: (s) => s.games >= 25 },
+    { id: 'streakThree', name: 'Three in a Row', desc: 'Finish the Daily Challenge 3 days in a row.', test: (s) => s.dailyStreak >= 3 },
+    { id: 'streakSeven', name: 'Full Week', desc: 'Finish the Daily Challenge 7 days in a row.', test: (s) => s.dailyStreak >= 7 },
+  ];
+
+  // Each achievement has a tip that announces it the first time.
+  for (const a of ACHIEVEMENTS) {
+    TIPS['achievement:' + a.id] = () => 'Achievement: ' + a.name + '. ' + a.desc;
+  }
+
+  function readJson(key, fallback) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || 'null');
+      return value && typeof value === 'object' ? value : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function loadStats() {
+    const saved = readJson(STATS_KEY, {});
+    const stats = { games: 0, foods: 0, monsters: 0, rocks: 0, bestCombo: 0, longest: 0, bestScore: 0 };
+    for (const key of Object.keys(stats)) {
+      if (Number.isFinite(saved[key])) stats[key] = saved[key];
+    }
+    // The longest daily streak is kept by the Daily Challenge itself.
+    stats.dailyStreak = parseInt(localStorage.getItem('snakeDailyBestStreak') || '0', 10);
+    return stats;
+  }
+
+  function loadUnlocked() {
+    const list = readJson(UNLOCKED_KEY, []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  // Adds the given counts to the lifetime statistics, takes the best combo,
+  // length and score of the current game, saves them, and unlocks any
+  // achievement that the new numbers reach.
+  function recordStats(add) {
+    const stats = loadStats();
+    for (const key of Object.keys(add)) stats[key] += add[key];
+    if (state.phase !== 'start') {
+      stats.bestCombo = Math.max(stats.bestCombo, state.combo.best);
+      stats.longest = Math.max(stats.longest, state.snake.segments.length + state.snake.growPending);
+      stats.bestScore = Math.max(stats.bestScore, state.score);
+    }
+    const saved = Object.assign({}, stats);
+    delete saved.dailyStreak;
+    localStorage.setItem(STATS_KEY, JSON.stringify(saved));
+
+    const unlocked = loadUnlocked();
+    let changed = false;
+    for (const a of ACHIEVEMENTS) {
+      if (!unlocked.includes(a.id) && a.test(stats)) {
+        unlocked.push(a.id);
+        changed = true;
+        showTip('achievement:' + a.id);
+      }
+    }
+    if (changed) localStorage.setItem(UNLOCKED_KEY, JSON.stringify(unlocked));
+    return stats;
+  }
+
+  function updateProgressButton() {
+    if (!progressButton) return;
+    const count = progressButton.querySelector('.progress-count');
+    if (count) count.textContent = loadUnlocked().length + ' of ' + ACHIEVEMENTS.length;
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  // The progress screen: lifetime statistics, then every achievement with a
+  // mark that shows whether it is unlocked.
+  function showProgress() {
+    if (state.phase !== 'start' && state.phase !== 'gameover') return;
+    state = createInitialState();
+    state.phase = 'progress';
+    const stats = loadStats();
+    const unlocked = loadUnlocked();
+    showOverlay('Progress', unlocked.length + ' of ' + ACHIEVEMENTS.length + ' achievements', false, 'progress');
+    // The statistics are a small table: each number sits above its label.
+    const statItems = [
+      ['Games', stats.games],
+      ['Foods', stats.foods],
+      ['Monsters', stats.monsters],
+      ['Best score', stats.bestScore],
+      ['Longest snake', stats.longest],
+      ['Best combo', 'x' + stats.bestCombo],
+    ].map(([label, value]) => '<span class="stat"><span class="stat-value">' + value +
+      '</span> <span class="stat-label">' + label + '</span></span>').join('');
+    const items = ACHIEVEMENTS.map((a) => {
+      const done = unlocked.includes(a.id);
+      return '<li class="' + (done ? 'unlocked' : 'locked') + '">' +
+        '<span class="achievement-mark" aria-hidden="true">' + (done ? '★' : '☆') + '</span>' +
+        '<span class="achievement-text"><strong>' + escapeHtml(a.name) + '</strong> ' +
+        escapeHtml(a.desc) + ' <span class="visually-hidden">(' + (done ? 'unlocked' : 'locked') + ')</span></span></li>';
+    }).join('');
+    overlayScore.classList.remove('hidden');
+    overlayScore.innerHTML = '<span class="stat-grid">' + statItems + '</span>' +
+      '<ul class="achievement-list">' + items + '</ul>';
+    // The back button on the phone closes this screen instead of the app.
+    pushHistoryEntry();
+    fitOverlay();
+  }
+
   // Counts down the tip on show and brings in the next one.
   function updateTips(dt) {
+    // Boost needs a segment to spare, so its tip comes once the snake has grown.
+    if (canBoost()) showTip('boost');
     if (state.tip) {
       state.tip.timeLeft -= dt;
       if (state.tip.timeLeft <= 0) state.tip = null;
@@ -3152,14 +3449,16 @@
     monsterToggle.addEventListener('touchend', toggleMonsters, { passive: false });
     setMonstersEnabled(monstersEnabled);
 
-    const cycleLevel = (e) => {
+    // The board button opens the board picker. The Up and Down keys still step
+    // through the boards one at a time.
+    const pickLevel = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      selectLevel((selectedLevel + 1) % LEVELS.length);
+      openBoardPicker();
       levelButton.blur();
     };
-    levelButton.addEventListener('click', cycleLevel);
-    levelButton.addEventListener('touchend', cycleLevel, { passive: false });
+    levelButton.addEventListener('click', pickLevel);
+    levelButton.addEventListener('touchend', pickLevel, { passive: false });
     selectLevel(selectedLevel);
 
     // The boost button reacts on touchstart so that a boost starts at once.
@@ -3190,6 +3489,29 @@
       feedbackLink.addEventListener('touchend', keep);
     }
 
+    // The progress button and its Back button stop their taps here, so that a
+    // tap does not also start a game.
+    if (progressButton) {
+      const open = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showProgress();
+        progressButton.blur();
+      };
+      progressButton.addEventListener('click', open);
+      progressButton.addEventListener('touchend', open, { passive: false });
+    }
+    if (progressBack) {
+      const back = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        leaveToMenu();
+        progressBack.blur();
+      };
+      progressBack.addEventListener('click', back);
+      progressBack.addEventListener('touchend', back, { passive: false });
+    }
+
     canvas.addEventListener('click', handleStartTap);
     overlay.addEventListener('click', handleStartTap);
     overlay.addEventListener('touchend', (e) => {
@@ -3208,11 +3530,7 @@
         const action = btn.dataset.action;
         if (action === 'resume') resumeGame();
         else if (action === 'restart') startGame();
-        else {
-          goToMenu();
-          // Drop the game's history entry, so the next back leaves as usual.
-          if (window.history && history.state && history.state.greedySnake) history.back();
-        }
+        else leaveToMenu();
         btn.blur();
       };
       btn.addEventListener('click', act);
@@ -3243,7 +3561,7 @@
         } else if (state.phase === 'perk') {
           // A perk must be picked first, so back does nothing here.
           history.pushState({ greedySnake: 'game' }, '');
-        } else if (state.phase === 'paused' || state.phase === 'gameover') {
+        } else if (state.phase === 'paused' || state.phase === 'gameover' || state.phase === 'progress') {
           goToMenu();
         }
       });
@@ -3254,6 +3572,21 @@
       // Remove focus so that Space or Enter does not press the button again.
       pauseButton.blur();
     });
+
+    // The arrow pad's pause button reacts on touchstart, like the arrows, and
+    // its touch does not also count as a click or a swipe.
+    if (padPause) {
+      padPause.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePause();
+      }, { passive: false });
+      padPause.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePause();
+        padPause.blur();
+      });
+    }
 
     // While the game is paused, tapping or clicking the overlay resumes it.
     // touchend handles phone taps directly and calls preventDefault() so the
@@ -3294,6 +3627,10 @@
       selectMode,
       gameOver,
       updateTips,
+      togglePause,
+      openBoardPicker,
+      recordStats,
+      showProgress,
       dayKey,
     };
   }

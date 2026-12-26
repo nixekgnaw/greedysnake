@@ -8,6 +8,61 @@ bundle is uploaded to Google Play.
 
 ## Unreleased
 
+### 2026-12-26 (Friday run)
+
+- On phones in portrait, the pause button now sits in the lower left corner of the arrow pad, within reach of the thumbs, in place of the score line at the top. It pauses and resumes the game, and it shows the play icon while the game is paused.
+- Added two tests. This finishes roadmap item 6 of Phase 1.
+
+### 2026-12-25 (Thursday run)
+
+- The Board button now opens a board picker: all five boards show as buttons in place of the settings row, and one tap picks a board. Before, the button stepped through the boards one at a time. The Up and Down keys still step through them.
+- Fixed a test that failed now and then on the Crossroads board. The test player planned its path without portals, so it could walk into a portal, turn back and meet the same portal again forever. It now steps around portals. The game itself was not affected.
+- Added two tests. This is the second part of roadmap item 6 of Phase 1.
+
+### 2026-12-24 (Wednesday run)
+
+- New board: Crossroads. It has four corner walls and three portal pairs, so it is the first board where all three portal symbols appear. Pick it with the Board button.
+- On a short screen in landscape, the achievements on the Progress screen sit in two columns, so most of them show without scrolling.
+- Added two tests, and the two-minute autopilot test now also plays the new board.
+
+### 2026-12-23 (phone test of the week's work)
+
+The week's branch was played in a browser at phone sizes (360 by 800 and 412 by 915 pixels), through every screen and mode. The test found these problems, and they are fixed:
+
+- The Progress screen was shrunk to fit inside the board, so its text was about 8 pixels high at 360 pixels wide, the list had to be scrolled, and the Back button was 30 pixels high. On a phone the screen now also covers the arrow pad and the boost button, which have no use there. The text keeps its full size, all 13 achievements show without scrolling at both sizes, and the Back button is 48 pixels high. On other screens the list scrolls inside the board.
+- The statistics on the Progress screen are a table of six numbers with their labels, instead of one long line that wrapped in the middle.
+- Locked achievements were drawn at about half strength and were hard to read. They now use the full text color. An unlocked achievement has a filled star and a tinted background.
+- The Android back button on the Progress screen closed the app when no game had been played yet. The Progress screen now adds its own history entry, so the back button returns to the start screen. The Back button and the Escape key remove that entry again.
+- The Progress button read "Progress:0 of 13" without a space, and it sat 6 pixels lower than the "Send feedback" link next to it. Both are fixed.
+- The portal symbols were about 5 pixels wide on a phone and had the same color as the ring around them, so a dot and a triangle looked alike. The symbols are now a third larger and use the dark text color.
+- Added six tests and updated one, for the Progress screen layout, the back button and the portal symbols. The test harness can now stand in for the browser history.
+
+### 2026-12-23 (Tuesday run)
+
+- Each portal pair now has its own symbol in the middle: a dot, a triangle or a square. Players who cannot tell the portal colors apart can still see which two portals belong together.
+- The game follows the system setting for reduced motion. When it is on, the board does not shake, explosions and bursts use a third of the particles, the portals stop spinning, and the screen animations are turned off.
+- Added four tests. This finishes roadmap item 1 of Phase 1.
+
+### 2026-12-22 (Monday run)
+
+- Added lifetime statistics and achievements. The game now counts, over every game on the device, the games played, foods and monsters eaten, rocks crushed, the best combo, the longest snake and the best score.
+- Thirteen achievements unlock from those numbers, for example "Hungry" (eat 100 foods), "Monster Hunter" (eat 50 monsters), "Long Snake" (grow to 20 segments) and "Full Week" (finish the Daily Challenge 7 days in a row). Each new achievement is announced once with a line on the board. One that is earned at game over is announced at the start of the next game.
+- A new "Progress" button next to "Send feedback" opens a progress screen with the statistics and the list of achievements. Back, Escape or the Android back button returns to the start screen.
+- Added eight tests for the statistics, the achievements and the progress screen. This is roadmap item 3 of Phase 1.
+
+### 2026-12-21 (phone test fixes)
+
+A test on a phone-sized touch screen (360 by 800 and 412 by 915 pixels) found these problems, and they are fixed:
+
+- The Board and Monsters buttons and the "Send feedback" link are now at least 44 pixels high on touch screens, so they are easy to tap.
+- The Board and Monsters buttons, and the daily line, now sit above the mode buttons. A tap on a mode starts the game at once, so the settings come first.
+- The mode buttons never shrink so far that "Normal" or "Endless" touches the border. Their hints are 12 pixels instead of 11, with shorter words.
+- The arrow pad also shrinks with the screen width, so the left arrow and the boost button keep about 12 pixels from the screen edges on narrow phones.
+- The game over screen no longer repeats the best score, which is already on the score line above the board. The title is "Game Over" in every mode, the daily line reads "Daily streak: 3 days", and the message says "Tap a mode to play again".
+- The daily line on the start screen is shorter ("Today's board: Ring · Streak: 3 days"), and the number of days never ends up alone on a second line.
+- First-time tips use slightly bigger text on small boards, stay hidden behind the pause screen, and a new tip explains Boost once the snake is long enough to use it.
+- Added six tests.
+
 ### 2026-12-21
 
 - Google Play uploads are now automatic. When a release changes the version number, GitHub builds and signs the Android app, uploads it to the closed test and sends it to Google review.

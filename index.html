@@ -44,22 +44,10 @@
           <button class="pause-action" type="button" data-action="restart">Restart</button>
           <button class="pause-action" type="button" data-action="menu">Menu</button>
         </div>
-        <div id="mode-select" role="group" aria-label="Game mode">
-          <button class="mode-button" type="button" data-mode="normal" aria-pressed="true">
-            <span class="mode-name">Normal</span>
-            <span class="mode-hint">Any crash ends the game</span>
-          </button>
-          <button class="mode-button" type="button" data-mode="endless" aria-pressed="false">
-            <span class="mode-name">Endless</span>
-            <span class="mode-hint">Crashes cut the tail instead</span>
-          </button>
-          <button class="mode-button" type="button" data-mode="daily" aria-pressed="false">
-            <span class="mode-name">Daily</span>
-            <span class="mode-hint">One shared run each day</span>
-          </button>
-        </div>
         <!-- The Daily Challenge shows today's board and the player's streak here. -->
         <p id="daily-info" class="hidden"></p>
+        <!-- The settings come before the mode buttons, because a tap on a mode
+             starts the game at once. -->
         <div id="option-row">
           <!-- Cycles through the level layouts. -->
           <button id="level-button" class="option-button" type="button">
@@ -70,8 +58,30 @@
             Monsters: <span class="monster-state">On</span>
           </button>
         </div>
+        <!-- The board button fills this list with one button for each board. -->
+        <div id="board-picker" class="hidden" role="group" aria-label="Choose a board"></div>
+        <div id="mode-select" role="group" aria-label="Game mode">
+          <button class="mode-button" type="button" data-mode="normal" aria-pressed="true">
+            <span class="mode-name">Normal</span>
+            <span class="mode-hint">One crash ends the game</span>
+          </button>
+          <button class="mode-button" type="button" data-mode="endless" aria-pressed="false">
+            <span class="mode-name">Endless</span>
+            <span class="mode-hint">Crashes cut your tail</span>
+          </button>
+          <button class="mode-button" type="button" data-mode="daily" aria-pressed="false">
+            <span class="mode-name">Daily</span>
+            <span class="mode-hint">Same run for everyone</span>
+          </button>
+        </div>
         <!-- Endless mode fills this list with three perk buttons every ten foods. -->
         <div id="perk-select" class="hidden" role="group" aria-label="Choose a perk"></div>
+        <!-- Opens the progress screen with lifetime statistics and achievements. -->
+        <button id="progress-button" class="option-button" type="button">
+          Progress: <span class="progress-count">0 of 13</span>
+        </button>
+        <!-- Closes the progress screen. -->
+        <button id="progress-back" class="pause-action primary hidden" type="button">Back</button>
         <!-- Players and testers report bugs and ideas on the GitHub issues page. -->
         <a id="feedback-link" href="https://github.com/nixekgnaw/greedysnake/issues/new?template=feedback.yml"
            target="_blank" rel="noopener">Send feedback</a>
@@ -89,6 +99,11 @@
       <button class="dpad-button" type="button" data-dir="left" aria-label="Left"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8 11 2v12z"/></svg></button>
       <button class="dpad-button" type="button" data-dir="right" aria-label="Right"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8 5 14V2z"/></svg></button>
       <button class="dpad-button" type="button" data-dir="down" aria-label="Down"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13 2 5h12z"/></svg></button>
+      <!-- Pause, in the lower left corner of the pad, away from the arrows. -->
+      <button id="pad-pause" class="hidden" type="button" aria-label="Pause">
+        <svg class="icon-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
+        <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11a1 1 0 0 0 1.5.86l9-5.5a1 1 0 0 0 0-1.72l-9-5.5A1 1 0 0 0 4 2.5z"/></svg>
+      </button>
     </div>
   </div>
 
